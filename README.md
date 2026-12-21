@@ -41,7 +41,7 @@ umbrel-appstore/
 ├── sebasa-criptosuite/
 │   ├── umbrel-app.yml
 │   ├── docker-compose.yml
-│   ├── Dockerfile                ← own image (Docker Hub)
+│   ├── Dockerfile                ← own image (GHCR)
 │   ├── icon.svg
 │   ├── index.html
 │   ├── api/server.py             ← serves the suite + sweep API (stdlib only)
@@ -78,7 +78,7 @@ The workflow looks at which `sebasa-*/` folders changed in the push and handles 
 | `sebasa-blockparser` | own — `sebasa/blockparser-gui` (Docker Hub) | Builds `linux/amd64` + `linux/arm64`, pushes `<version>` + `latest`, pins it in `docker-compose.yml`, bumps `version` |
 | `sebasa-mempool-watcher` | own — `ghcr.io/sebasa/mempool-bitcoin-watcher` (GHCR) | Same as above |
 | `sebasa-btc-api` | third-party (`python`) | Bumps `version` only |
-| `sebasa-criptosuite` | own — `sebasa/criptosuite` (Docker Hub) | Same as blockparser |
+| `sebasa-criptosuite` | own — `ghcr.io/sebasa/criptosuite` (GHCR) | Same as blockparser |
 | `sebasa-tempmusic` | own — `ghcr.io/sebasa/temp-music` (GHCR) | Same as blockparser |
 
 Rules:
@@ -224,7 +224,7 @@ Bitcoin open-source tools running unmodified, each in its own `<iframe sandbox>`
 
 **Sweep** builds and signs a sweep transaction in the browser from WIF keys (P2PKH, P2SH-P2WPKH, P2WPKH, P2TR), with multiple outputs, fixed amounts + one MAX output, fee rate and RBF on/off. UTXOs come from the node (`scantxoutset`) or can be entered manually; the signed rawtx can be validated (`testmempoolaccept`) and broadcast from the Umbrel Bitcoin node or over Tor to a `.onion` explorer. Requires the **Bitcoin Node** app.
 
-It ships as its own multi-arch image (`sebasa/criptosuite`, built by the release workflow): a stdlib-only Python server that serves the static suite and the sweep API. Serving files from `${APP_DATA_DIR}` was dropped because Umbrel only copies the app folder on install, not on updates. See [sebasa-criptosuite/README.md](sebasa-criptosuite/README.md) for local usage.
+It ships as its own multi-arch image (`ghcr.io/sebasa/criptosuite`, built by the release workflow): a stdlib-only Python server that serves the static suite and the sweep API. Serving files from `${APP_DATA_DIR}` was dropped because Umbrel only copies the app folder on install, not on updates. See [sebasa-criptosuite/README.md](sebasa-criptosuite/README.md) for local usage.
 
 ---
 

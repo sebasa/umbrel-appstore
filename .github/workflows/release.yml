@@ -61,7 +61,7 @@ jobs:
               sebasa-blockparser)     echo "sebasa/blockparser-gui" ;;
               sebasa-mempool-watcher) echo "ghcr.io/sebasa/mempool-bitcoin-watcher" ;;
               sebasa-tempmusic) echo "ghcr.io/sebasa/temp-music" ;;
-              sebasa-criptosuite) echo "sebasa/criptosuite" ;;
+              sebasa-criptosuite) echo "ghcr.io/sebasa/criptosuite" ;;
             esac
           }
 

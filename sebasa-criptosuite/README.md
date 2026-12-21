@@ -58,7 +58,7 @@ No abrir `index.html` directamente con `file://`: Chrome bloquea subrecursos de 
 
 ## Umbrel: imagen propia
 
-Desde la 1.3.1 la app es una imagen propia multi-arch (`sebasa/criptosuite`, Docker Hub) con la suite y
+Desde la 1.3.1 la app es una imagen propia multi-arch (`ghcr.io/sebasa/criptosuite`, GHCR) con la suite y
 el backend del Sweep adentro, servidos por `api/server.py` (sólo librería estándar de Python). La
 compila y fija en `docker-compose.yml` el workflow de release en cada push que toque el código.
 
