@@ -16,3 +16,23 @@ services:
     volumes:
       - ${APP_DATA_DIR}/index.html:/usr/share/nginx/html/index.html:ro
       - ${APP_DATA_DIR}/tools:/usr/share/nginx/html/tools:ro
+      - ${APP_DATA_DIR}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  api:
+    # Backend del Sweep: sólo librería estándar de Python, sin imagen propia.
+    # Habla con el nodo Bitcoin de Umbrel por RPC y con el proxy Tor de Umbrel.
+    image: python:3.13.17-alpine@sha256:fa0bb0d0cd7c7d6cef30a69094d32ac2b71c7304c87c6107fec100e1ee4eda02
+    restart: on-failure
+    stop_grace_period: 10s
+    user: "1000:1000"
+    command: ["python3", "-u", "/app/server.py"]
+    volumes:
+      - ${APP_DATA_DIR}/api:/app:ro
+    environment:
+      PORT: 8080
+      BITCOIN_RPC_HOST: $APP_BITCOIN_NODE_IP
+      BITCOIN_RPC_PORT: $APP_BITCOIN_RPC_PORT
+      BITCOIN_RPC_USER: $APP_BITCOIN_RPC_USER
+      BITCOIN_RPC_PASS: $APP_BITCOIN_RPC_PASS
+      TOR_PROXY_IP: $TOR_PROXY_IP
+      TOR_PROXY_PORT: $TOR_PROXY_PORT

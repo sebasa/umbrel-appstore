@@ -9,8 +9,7 @@ Community App Store for Umbrel with Bitcoin tools and media apps.
 | **sebasa-btc-api** | 7891 | Lightweight REST API for your Bitcoin node + Mempool |
 | **sebasa-mempool-watcher** | 7890 | Real-time Bitcoin address monitor with webhook alerts |
 | **sebasa-blockparser** | 7899 | Export raw blockchain data to CSV (rusty-blockparser GUI) |
-| **sebasa-criptosuite** | 8777 | Bitcoin offline tools suite in isolated iframes |
-| **sebasa-tidarr** | 7892 | Self-hosted Tidal media downloader with web UI |
+| **sebasa-criptosuite** | 8777 | Bitcoin offline tools suite in isolated iframes + key sweep with broadcast via your node |
 | **sebasa-tempmusic** | 7893 | yt-dlp + beatportdl + tidal-dl con web UI; los archivos se borran a las 24 h |
 
 ## Repo Structure
@@ -45,11 +44,9 @@ umbrel-appstore/
 │   ├── Dockerfile                ← local use only
 │   ├── icon.svg
 │   ├── index.html
+│   ├── nginx.conf                ← serves the suite, proxies /api/ to the sweep backend
+│   ├── api/server.py             ← sweep backend (stdlib only, runs on official python image)
 │   └── tools/
-├── sebasa-tidarr/
-│   ├── umbrel-app.yml
-│   ├── docker-compose.yml
-│   └── icon.svg
 └── sebasa-tempmusic/             ← own image (GHCR)
     ├── umbrel-app.yml
     ├── docker-compose.yml
@@ -82,8 +79,7 @@ The workflow looks at which `sebasa-*/` folders changed in the push and handles 
 | `sebasa-blockparser` | own — `sebasa/blockparser-gui` (Docker Hub) | Builds `linux/amd64` + `linux/arm64`, pushes `<version>` + `latest`, pins it in `docker-compose.yml`, bumps `version` |
 | `sebasa-mempool-watcher` | own — `ghcr.io/sebasa/mempool-bitcoin-watcher` (GHCR) | Same as above |
 | `sebasa-btc-api` | third-party (`python`) | Bumps `version` only |
-| `sebasa-criptosuite` | third-party (`nginx`) | Bumps `version` only |
-| `sebasa-tidarr` | third-party (`cstaelen/tidarr`) | Bumps `version` only |
+| `sebasa-criptosuite` | third-party (`nginx`, `python`) | Bumps `version` only |
 | `sebasa-tempmusic` | own — `ghcr.io/sebasa/temp-music` (GHCR) | Same as blockparser |
 
 Rules:
@@ -224,14 +220,12 @@ Bitcoin open-source tools running unmodified, each in its own `<iframe sandbox>`
 | Message Signing | ReinProject/bitcoin-signature-tool |
 | Paper Wallet | pointbiz/bitaddress.org |
 | Advanced Mnemonic | bitaps-com/mnemonic-offline-tool |
+| BrowserPGP | browserPGP |
+| Sweep / Vaciado | paulmillr/scure-btc-signer (vendored) |
 
-On Umbrel it runs on the official multi-arch `nginx` image and serves `index.html` + `tools/` straight from the app folder, so no custom image needs to be published. See [sebasa-criptosuite/README.md](sebasa-criptosuite/README.md) for local usage.
+**Sweep** builds and signs a sweep transaction in the browser from WIF keys (P2PKH, P2SH-P2WPKH, P2WPKH, P2TR), with multiple outputs, fixed amounts + one MAX output, fee rate and RBF on/off. UTXOs come from the node (`scantxoutset`) or can be entered manually; the signed rawtx can be validated (`testmempoolaccept`) and broadcast from the Umbrel Bitcoin node or over Tor to a `.onion` explorer. Requires the **Bitcoin Node** app.
 
----
-
-## Tidarr (`sebasa-tidarr`) — Port 7892
-
-Web interface to download up to 24-bit/192 kHz media (tracks, albums, playlists, videos) from Tidal. Based on [cstaelen/tidarr](https://github.com/cstaelen/tidarr).
+On Umbrel it runs on the official multi-arch `nginx` and `python` images and serves `index.html`, `tools/` and `api/` straight from the app folder, so no custom image needs to be published. See [sebasa-criptosuite/README.md](sebasa-criptosuite/README.md) for local usage.
 
 ---
 

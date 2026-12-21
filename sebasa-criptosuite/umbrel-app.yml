@@ -2,21 +2,28 @@ manifestVersion: 1
 id: sebasa-criptosuite
 disabled: false
 name: Cripto Suite Bitcoin
-tagline: Herramientas Bitcoin offline en iframes aislados
+tagline: Herramientas Bitcoin offline + sweep de claves con broadcast por tu nodo
 icon: https://raw.githubusercontent.com/sebasa/umbrel-appstore/main/sebasa-criptosuite/icon.svg
 category: bitcoin
-version: "1.2.0"
+version: "1.3.0"
 port: 8777
 description: >-
   Suite de herramientas Bitcoin offline: BIP39/HD (iancoleman), WarpWallet (keybase),
   Wallet/TX (coinbin), Firmar mensajes (ReinProject), bitaddress.org y Mnemónico
   avanzado (bitaps). Todo corre dentro del nodo sin conexión a internet.
+
+  Incluye Sweep: vaciado de claves privadas (WIF) hacia las direcciones que elijas,
+  con montos por salida, salida MAX, fee rate y RBF configurables. La firma se hace
+  en el navegador; los UTXOs se buscan en tu nodo (scantxoutset) y la rawtx se
+  transmite desde tu nodo de Umbrel o por Tor a un explorador .onion.
 releaseNotes: >-
-  Compatibilidad con la nueva versión de umbrelOS: ahora usa la imagen oficial
-  de nginx (amd64/arm64) y el proxy de Umbrel. Incluye BrowserPGP.
+  Nueva herramienta Sweep: genera una transacción de vaciado firmada (rawtx) desde
+  claves WIF, con varias salidas, montos, fee rate y RBF on/off, y la transmite desde
+  el nodo Bitcoin de Umbrel o por Tor. Ahora requiere la app Bitcoin Node.
 developer: sebasa
 website: ""
-dependencies: []
+dependencies:
+  - bitcoin
 repo: ""
 support: ""
 gallery: []

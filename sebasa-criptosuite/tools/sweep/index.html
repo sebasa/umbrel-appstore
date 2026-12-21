@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sweep · Vaciado</title>
+<style>
+:root{
+  --bg:#0b0d10; --bg2:#10141a; --panel:#0e1217; --line:#1c232c; --line2:#27303b;
+  --ink:#dfe7ef; --dim:#7d8a99; --faint:#4a5563;
+  --accent:#f2a900; --ok:#3fb950; --warn:#e3b341; --danger:#ff6b6b; --info:#58a6ff;
+  --mono:ui-monospace,"Cascadia Code","JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:ui-sans-serif,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg); color:var(--ink); font:14px/1.5 var(--sans); -webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px; margin:0 auto; padding:24px 20px 60px}
+h1{font-size:20px; margin:0 0 4px} h1 b{color:var(--accent)}
+.lead{color:var(--dim); margin:0 0 18px; max-width:780px}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:14px 0}
+.card h2{font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); margin:0 0 12px; display:flex; gap:10px; align-items:center}
+.card h2 .n{font-family:var(--mono); color:var(--bg); background:var(--accent); border-radius:4px; padding:0 6px; font-size:11px}
+.row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.grow{flex:1 1 auto}
+label.lbl{display:block; font-size:12px; color:var(--dim); margin:0 0 5px}
+textarea,input[type=text],input[type=number],select{
+  width:100%; background:var(--bg); color:var(--ink); border:1px solid var(--line2); border-radius:7px;
+  padding:8px 10px; font:13px var(--mono)}
+textarea{resize:vertical; min-height:70px}
+textarea:focus,input:focus,select:focus{outline:none; border-color:var(--accent)}
+input.sm{width:120px}
+button{cursor:pointer; font:13px var(--sans); border-radius:7px; padding:8px 14px; border:1px solid var(--line2); background:#161b22; color:var(--ink)}
+button:hover:not(:disabled){border-color:var(--dim)}
+button:disabled{opacity:.45; cursor:not-allowed}
+button.primary{background:var(--accent); color:#111; border-color:var(--accent); font-weight:600}
+button.danger{background:#2a1214; color:var(--danger); border-color:#5a2226}
+button.ghost{background:transparent}
+button.xs{padding:4px 9px; font-size:12px}
+.muted{color:var(--dim)} .faint{color:var(--faint)}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--danger)}
+.mono{font-family:var(--mono)}
+.pill{display:inline-block; font:11px var(--mono); padding:2px 8px; border-radius:20px; border:1px solid var(--line2); color:var(--dim)}
+.pill.ok{color:var(--ok); border-color:#1d3a26; background:#0c160f}
+.pill.warn{color:var(--warn); border-color:#3a3318; background:#16130a}
+.pill.err{color:var(--danger); border-color:#5a2226; background:#1a0d0e}
+.msg{margin-top:10px; padding:9px 12px; border-radius:7px; font-size:13px; white-space:pre-wrap; word-break:break-word}
+.msg.ok{background:#0c160f; border:1px solid #1d3a26}
+.msg.warn{background:#16130a; border:1px solid #3a3318}
+.msg.err{background:#1a0d0e; border:1px solid #5a2226}
+.msg.info{background:#0d1520; border:1px solid #1f3550; color:#b9d4f5}
+table{border-collapse:collapse; width:100%; font-size:12.5px}
+th,td{border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:middle}
+th{color:var(--dim); font-weight:600; font-size:11.5px}
+td.num,th.num{text-align:right; font-family:var(--mono)}
+td.addr{font-family:var(--mono); word-break:break-all}
+.scroll{max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:7px}
+.tabs{display:flex; gap:4px; margin-bottom:10px}
+.tabs button{background:transparent; border:0; color:var(--dim); padding:6px 12px}
+.tabs button.active{color:var(--ink); box-shadow:inset 0 -2px 0 var(--accent)}
+.out-row{display:grid; grid-template-columns:1fr 150px 72px 64px 30px; gap:8px; align-items:center; margin-bottom:8px}
+.out-row .max{display:flex; gap:5px; align-items:center; font-size:12px; color:var(--dim); justify-content:center}
+.toggle{display:inline-flex; align-items:center; gap:9px; cursor:pointer; user-select:none}
+.toggle input{display:none}
+.toggle .sw{width:38px; height:21px; border-radius:20px; background:#2a313b; position:relative; transition:.15s}
+.toggle .sw::after{content:""; position:absolute; top:3px; left:3px; width:15px; height:15px; border-radius:50%; background:#c5ced8; transition:.15s}
+.toggle input:checked + .sw{background:var(--accent)}
+.toggle input:checked + .sw::after{left:20px; background:#111}
+.presets button{font-family:var(--mono); font-size:12px; padding:5px 9px}
+.summary{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 12px}
+.summary div{background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 11px}
+.summary small{display:block; color:var(--dim); font-size:11px}
+.summary b{font-family:var(--mono); font-size:13.5px}
+.progress{height:6px; background:#1a2029; border-radius:6px; overflow:hidden; margin-top:8px}
+.progress i{display:block; height:100%; width:0; background:var(--accent); transition:width .4s}
+details summary{cursor:pointer; color:var(--dim); font-size:12.5px}
+@media (max-width:700px){
+  .wrap{padding:16px}
+  .out-row{grid-template-columns:1fr 1fr; }
+  .out-row .addr-in{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><b>⇲</b> Sweep · transacción de vaciado</h1>
+  <p class="lead">Vaciá una o más claves privadas (WIF) hacia las direcciones que elijas. La transacción se
+  construye y <b>firma en este navegador</b>: las claves nunca se envían al servidor. Al nodo sólo le llegan las
+  direcciones (para buscar UTXOs) y la <span class="mono">rawtx</span> ya firmada.</p>
+
+  <!-- 0. Nodo -->
+  <div class="card">
+    <h2>Nodo Bitcoin</h2>
+    <div id="node" class="row"><span class="muted">Consultando el nodo…</span></div>
+    <div id="node-msg"></div>
+    <div class="row" style="margin-top:10px">
+      <label class="lbl" style="margin:0">Red</label>
+      <select id="chain" style="width:auto">
+        <option value="main">mainnet</option>
+        <option value="testnet4">testnet4</option>
+        <option value="test">testnet3</option>
+        <option value="signet">signet</option>
+        <option value="regtest">regtest</option>
+      </select>
+      <span class="faint" style="font-size:12px">Se fija automáticamente con la red del nodo. Elegila a mano sólo si usás la herramienta sin nodo.</span>
+    </div>
+  </div>
+
+  <!-- 1. Claves -->
+  <div class="card">
+    <h2><span class="n">1</span>Claves privadas a vaciar</h2>
+    <label class="lbl">Una WIF por línea (comprimidas <span class="mono">K/L/c…</span> o sin comprimir <span class="mono">5/9…</span>)</label>
+    <textarea id="wifs" rows="3" spellcheck="false" autocomplete="off" placeholder="L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="btn-derive">Derivar direcciones</button>
+      <button class="ghost" id="btn-clear-keys">Borrar claves</button>
+      <span class="faint" style="font-size:12px">Por cada clave comprimida se buscan fondos en P2PKH, P2SH-P2WPKH, P2WPKH y P2TR (BIP86).</span>
+    </div>
+    <div id="keys-msg"></div>
+    <div id="keys-out" style="margin-top:10px"></div>
+  </div>
+
+  <!-- 2. UTXOs -->
+  <div class="card">
+    <h2><span class="n">2</span>Fondos (UTXOs)</h2>
+    <div class="tabs">
+      <button class="active" data-utab="node">Buscar en el nodo</button>
+      <button data-utab="manual">Ingresar a mano</button>
+    </div>
+    <div id="u-node">
+      <div class="row">
+        <button class="primary" id="btn-scan" disabled>Buscar UTXOs</button>
+        <button class="danger" id="btn-abort" style="display:none">Cancelar</button>
+        <span class="faint" style="font-size:12px">Usa <span class="mono">scantxoutset</span> sobre el UTXO set del nodo. En mainnet puede tardar unos minutos.</span>
+      </div>
+      <div class="progress" id="scan-prog" style="display:none"><i></i></div>
+    </div>
+    <div id="u-manual" style="display:none">
+      <label class="lbl">Un UTXO por línea: <span class="mono">txid:vout:sats:dirección</span></label>
+      <textarea id="manual-utxos" rows="3" spellcheck="false" placeholder="e3b0c442…b855:0:150000:bc1q…"></textarea>
+      <div class="row" style="margin-top:8px"><button id="btn-manual">Cargar UTXOs</button></div>
+    </div>
+    <div id="utxo-msg"></div>
+    <div id="utxo-out" style="margin-top:10px"></div>
+  </div>
+
+  <!-- 3. Salidas -->
+  <div class="card">
+    <h2><span class="n">3</span>Direcciones de salida</h2>
+    <p class="muted" style="margin:0 0 10px; font-size:12.5px">Las salidas con monto fijo reciben exactamente ese monto. La salida marcada como
+    <b>MAX</b> recibe todo lo que sobra después de la comisión (es el "vaciado").</p>
+    <div id="outs"></div>
+    <div class="row"><button id="btn-add-out" class="xs">+ Agregar salida</button></div>
+  </div>
+
+  <!-- 4. Comisión y opciones -->
+  <div class="card">
+    <h2><span class="n">4</span>Comisión y opciones</h2>
+    <div class="row">
+      <div>
+        <label class="lbl">Fee rate (sat/vB)</label>
+        <input type="number" id="feerate" class="sm" min="0.1" step="0.1" value="2">
+      </div>
+      <div class="presets row grow" id="presets" style="align-self:flex-end"></div>
+    </div>
+    <div class="row" style="margin-top:14px; gap:26px">
+      <label class="toggle"><input type="checkbox" id="rbf" checked><span class="sw"></span>
+        <span>RBF <span class="faint" style="font-size:12px">(BIP125 · permite subir la comisión después)</span></span></label>
+      <label class="toggle"><input type="checkbox" id="antisnipe" checked><span class="sw"></span>
+        <span>Anti fee-sniping <span class="faint" style="font-size:12px">(nLockTime = altura actual)</span></span></label>
+    </div>
+    <div id="opts-info" class="faint mono" style="font-size:11.5px; margin-top:8px"></div>
+  </div>
+
+  <!-- 5. Generar -->
+  <div class="card">
+    <h2><span class="n">5</span>Generar rawtx</h2>
+    <div class="row"><button class="primary" id="btn-build">Construir y firmar</button></div>
+    <div id="build-msg"></div>
+    <div id="build-out" style="display:none; margin-top:12px">
+      <div class="summary" id="summary"></div>
+      <div id="tx-tables"></div>
+      <label class="lbl" style="margin-top:12px">Transacción firmada (hex)</label>
+      <textarea id="rawtx" rows="5" readonly spellcheck="false"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="btn-copy">Copiar</button>
+        <button id="btn-download">Descargar .txt</button>
+        <span class="faint mono" id="txid-line" style="font-size:11.5px"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Broadcast -->
+  <div class="card">
+    <h2><span class="n">6</span>Validar y transmitir</h2>
+    <div class="row" style="gap:20px">
+      <label><input type="radio" name="bmethod" value="node" checked> Nodo Umbrel (<span class="mono">sendrawtransaction</span>)</label>
+      <label id="tor-opt"><input type="radio" name="bmethod" value="tor"> Tor → explorador <span class="mono">.onion</span></label>
+    </div>
+    <div id="method-info" class="faint" style="font-size:12px; margin-top:6px"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="btn-test" disabled>Validar (testmempoolaccept)</button>
+      <button class="primary" id="btn-broadcast" disabled>Transmitir</button>
+    </div>
+    <div id="bcast-msg"></div>
+  </div>
+
+  <details style="margin-top:20px">
+    <summary>Notas de seguridad</summary>
+    <p class="muted" style="font-size:12.5px; max-width:820px">
+    • Las claves se procesan con <span class="mono">@scure/btc-signer</span> 2.4.1 (servido localmente, sin CDN) y se descartan al recargar la página.<br>
+    • El escaneo envía las direcciones al nodo local: no sale nada a internet en ese paso.<br>
+    • Con <b>Nodo Umbrel</b>, la transacción se propaga a los peers del nodo. Si el nodo tiene salida por clearnet (IPv4/IPv6), puede salir también por ahí; para que vaya sólo por Tor, configurá el nodo de Umbrel con conexiones salientes únicamente por Tor.<br>
+    • Con <b>Tor → .onion</b>, primero se valida en tu nodo y luego se envía al explorador por el proxy Tor de Umbrel.<br>
+    • Se rechazan transacciones con comisión mayor a <span class="mono" id="maxfee">10000</span> sat/vB.</p>
+  </details>
+</div>
+
+<script src="vendor/btc-signer.bundle.js"></script>
+<script src="sweep-core.js"></script>
+<script src="sweep-ui.js"></script>
+</body>
+</html>
