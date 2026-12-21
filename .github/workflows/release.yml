@@ -99,6 +99,11 @@ jobs:
             else
               src=$(echo "$changed" | grep "^$app/" | grep -Ev '/(umbrel-app|docker-compose)\.yml$' || true)
             fi
+            # Imagen nunca publicada (sin @sha256 en el compose): hay que compilarla
+            # aunque el push sólo haya tocado el compose.
+            if [ -n "$image" ] && [ -z "$src" ] && ! grep -Eq "^\s*image: ${image}[:@].*@sha256:" "$app/docker-compose.yml"; then
+              src="unpinned"
+            fi
 
             if [ -n "$image" ] && [ -n "$src" ]; then
               case "$image" in ghcr.io/*) registry="ghcr.io" ;; *) registry="docker.io" ;; esac
