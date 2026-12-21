@@ -72,16 +72,16 @@
         st.ibd ? el('span', { class: 'pill warn' }, 'sincronizando') : null,
         st.tor_only ? el('span', { class: 'pill ok' }, 'sólo Tor') :
           el('span', { class: 'pill warn' }, 'redes: ' + (nets.join(', ') || '—')),
+        pbPill(st.private_broadcast),
         peers ? el('span', { class: 'pill' }, 'peers ' + peers) : null,
         el('span', { class: 'faint mono', style: 'font-size:11px' }, st.version || ''),
       ].filter(Boolean));
+      const pb = (st.private_broadcast || {}).state;
       if (st.ibd) msg('node-msg', 'warn', 'El nodo todavía está sincronizando: el escaneo de UTXOs puede dar resultados incompletos.');
-      else if (!st.tor_only) msg('node-msg', 'warn', 'Tu nodo tiene alcance por clearnet (' + nets.join(', ') + '). Una transmisión por "Nodo Umbrel" podría salir también por IPv4/IPv6. Para que salga sólo por Tor, usá "Tor → .onion" o configurá el nodo sólo con Tor.');
-      if (!st.tor_proxy || !st.onion_path) {
-        $('tor-opt').style.opacity = .45;
-        $('tor-opt').querySelector('input').disabled = true;
-        $('tor-opt').title = !st.tor_proxy ? 'No hay proxy Tor configurado' : 'El explorador .onion no soporta esta red';
-      }
+      else if (pb === 'on' && !st.private_broadcast.recommended) msg('node-msg', 'warn', 'Private broadcast está activo, pero tu Bitcoin Core es anterior a 32.1, que corrige una posible fuga de IP en esta función. Actualizá el nodo a 32.1 o superior.');
+      else if (pb === 'unknown') msg('node-msg', 'warn', 'Tu Bitcoin Core (31.x) no permite confirmar si private broadcast está activo, y la 32.1 corrige una posible fuga de IP en esa función. Conviene actualizar el nodo a 32.1 o superior.');
+      else if (!st.tor_only && pb !== 'on') msg('node-msg', 'warn', 'Tu nodo tiene alcance por clearnet (' + nets.filter((n) => n === 'ipv4' || n === 'ipv6').join(', ') + '). Una transmisión por "Nodo Umbrel" podría salir también por IPv4/IPv6. Para evitarlo, activá private broadcast en el nodo, usá "Tor → .onion" o configurá el nodo sólo con Tor.');
+      renderTorOptions(st);
       $('btn-scan').disabled = !S.keys.length;
       loadFees();
     } catch (e) {
@@ -344,12 +344,40 @@
 
   // ── 6. Broadcast ──────────────────────────────────────────────────────────
   const method = () => document.querySelector('[name=bmethod]:checked').value;
+  const explorer = (m) => ((S.status && S.status.explorers) || []).find((x) => 'tor:' + x.id === m);
+  function pbPill(pb) {
+    if (!pb || pb.state === 'unsupported') return null;
+    if (pb.state === 'on') return el('span', { class: 'pill ok', title: 'privatebroadcast=1 en el nodo' }, 'private broadcast');
+    if (pb.state === 'off') return el('span', { class: 'pill', title: 'Se activa con privatebroadcast=1 en la configuración del nodo' }, 'private broadcast: off');
+    return el('span', { class: 'pill', title: 'Bitcoin Core 31.x no permite confirmar si está activo' }, 'private broadcast: ?');
+  }
+  function renderTorOptions(st) {
+    const box = $('tor-opts');
+    const list = st.explorers || [];
+    if (!list.length) {
+      box.replaceChildren(el('label', { class: 'faint', title: !st.tor_proxy ? 'No hay proxy Tor configurado' : 'Ningún explorador .onion soporta esta red' },
+        el('input', { type: 'radio', disabled: true }), ' Tor → explorador .onion'));
+      return;
+    }
+    box.replaceChildren(...list.map((x) => {
+      const r = el('input', { type: 'radio', name: 'bmethod', value: 'tor:' + x.id });
+      r.addEventListener('change', updateMethodInfo);
+      return el('label', { title: x.host }, r, ` Tor → ${x.name} `, el('span', { class: 'mono' }, '.onion'));
+    }));
+  }
   function updateMethodInfo() {
-    const st = S.status;
-    $('method-info').textContent = method() === 'tor'
-      ? `Valida en tu nodo y envía por el proxy Tor de Umbrel a ${st && st.onion_explorer ? st.onion_explorer.slice(0, 16) + '….onion' : 'el explorador .onion'}.`
-      : (st && st.tor_only ? 'Tu nodo sólo usa Tor: la transacción se propaga a sus peers por Tor.'
-        : 'Se propaga a los peers del nodo por las redes que tenga habilitadas.');
+    const st = S.status, m = method(), pb = st && st.private_broadcast ? st.private_broadcast.state : null;
+    $('pb-tag').replaceChildren(pb === 'on' ? el('span', { class: 'pill ok' }, 'privado') : '');
+    const x = explorer(m);
+    if (x) {
+      $('method-info').textContent = `Valida en tu nodo y envía por el proxy Tor de Umbrel a ${x.name} (${x.host.slice(0, 16)}….onion).`;
+    } else if (pb === 'on') {
+      $('method-info').textContent = 'Private broadcast activo: el nodo la envía a unos pocos peers al azar por conexiones Tor/I2P efímeras, separadas de sus conexiones habituales.';
+    } else {
+      $('method-info').textContent = (st && st.tor_only ? 'Tu nodo sólo usa Tor: la transacción se propaga a sus peers por Tor.'
+        : 'Se propaga a los peers del nodo por las redes que tenga habilitadas.') +
+        (pb === 'off' ? ' Para más privacidad, activá private broadcast en el nodo (ver notas de seguridad).' : '');
+    }
   }
   async function test() {
     if (!S.built) return;
@@ -366,17 +394,38 @@
     const r = S.built;
     if (!r) return;
     const lines = r.outputs.map((o) => `  ${C.fmtBTC(o.amount)} BTC → ${o.address}${o.max ? ' (MAX)' : ''}`).join('\n');
-    const how = method() === 'tor' ? 'por Tor al explorador .onion' : 'desde tu nodo Umbrel';
+    const x = explorer(method());
+    const how = x ? `por Tor a ${x.name} (.onion)` : 'desde tu nodo Umbrel' +
+      (S.status && S.status.private_broadcast && S.status.private_broadcast.state === 'on' ? ' con private broadcast' : '');
     if (!confirm(`¿Transmitir ${how}?\n\nRed: ${chain()}\n${lines}\n  Comisión: ${C.fmtBTC(r.fee)} BTC (${r.feeRate.toFixed(2)} sat/vB)\n  RBF: ${r.rbf ? 'sí' : 'no'}\n\nEsta acción no se puede deshacer.`)) return;
     $('btn-broadcast').disabled = true;
-    msg('bcast-msg', 'info', method() === 'tor' ? 'Transmitiendo por Tor (puede tardar hasta un minuto)…' : 'Transmitiendo…');
+    msg('bcast-msg', 'info', x ? 'Transmitiendo por Tor (puede tardar hasta un minuto)…' : 'Transmitiendo…');
     try {
       const res = await api('broadcast', { hex: r.hex, method: method() });
-      msg('bcast-msg', 'ok', `✓ Transmitida ${res.via === 'tor' ? 'por Tor' : 'desde el nodo'}.\ntxid ${res.txid}`);
+      if (res.via === 'tor') {
+        msg('bcast-msg', 'ok', `✓ Transmitida por Tor vía ${res.explorer}.\ntxid ${res.txid}`);
+      } else if (res.private_broadcast === 'on') {
+        msg('bcast-msg', 'ok', `✓ Entregada al nodo con private broadcast.\ntxid ${res.txid}`);
+        setTimeout(() => pbCheck(res.txid), 4000);
+      } else {
+        msg('bcast-msg', 'ok', `✓ Transmitida desde el nodo.\ntxid ${res.txid}`);
+      }
     } catch (e) {
       msg('bcast-msg', 'err', e.message);
       $('btn-broadcast').disabled = false;
     }
+  }
+
+  async function pbCheck(txid) {
+    let st;
+    try { st = await api('privatebroadcast?txid=' + txid); } catch (e) { return; }
+    if (!st.enabled) return;
+    const box = $('bcast-msg').firstElementChild;
+    if (!box) return;
+    const e = st.entry;
+    box.append('\n' + (e
+      ? `En la cola de private broadcast${e.attempts_remaining != null ? ` · intentos restantes: ${e.attempts_remaining}` : ''}.`
+      : 'Ya no figura en la cola de private broadcast del nodo.'));
   }
 
   // ── Eventos ───────────────────────────────────────────────────────────────

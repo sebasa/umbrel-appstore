@@ -15,11 +15,13 @@ description: >-
   Incluye Sweep: vaciado de claves privadas (WIF) hacia las direcciones que elijas,
   con montos por salida, salida MAX, fee rate y RBF configurables. La firma se hace
   en el navegador; los UTXOs se buscan en tu nodo (scantxoutset) y la rawtx se
-  transmite desde tu nodo de Umbrel o por Tor a un explorador .onion.
+  transmite desde tu nodo de Umbrel (con private broadcast si está activado) o por
+  Tor a los exploradores .onion de mempool.space o Blockstream.
 releaseNotes: >-
-  Nueva herramienta Sweep: genera una transacción de vaciado firmada (rawtx) desde
-  claves WIF, con varias salidas, montos, fee rate y RBF on/off, y la transmite desde
-  el nodo Bitcoin de Umbrel o por Tor. Ahora requiere la app Bitcoin Node.
+  Sweep: nuevo broadcast por Tor a Blockstream (.onion), además de mempool.space.
+  Detecta si tu Bitcoin Node tiene activado private broadcast (privatebroadcast=1,
+  Bitcoin Core 31 o superior, recomendado 32.1) y muestra el estado de la transacción
+  en la cola del nodo.
 developer: sebasa
 website: ""
 dependencies:

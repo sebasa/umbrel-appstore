@@ -28,8 +28,9 @@ Herramienta propia (`tools/sweep/`) para generar una transacción de vaciado:
 4. **Opciones:** fee rate en sat/vB (con estimaciones del nodo), **RBF** on/off (`nSequence` 0xfffffffd /
    0xffffffff) y anti fee-sniping (`nLockTime` = altura actual).
 5. **Rawtx:** se firma en el navegador; la comisión se recalcula con el vsize real. Copiar o descargar.
-6. **Broadcast:** `testmempoolaccept` y luego `sendrawtransaction` en el nodo de Umbrel, o envío por el proxy
-   Tor de Umbrel al explorador `.onion` de mempool.space (mainnet, testnet4, signet).
+6. **Broadcast:** `testmempoolaccept` y luego `sendrawtransaction` en el nodo de Umbrel (con **private
+   broadcast** si el nodo lo tiene activado), o envío por el proxy Tor de Umbrel a un explorador `.onion`:
+   mempool.space (mainnet, testnet4, signet, testnet3) o Blockstream (mainnet, testnet3).
 
 Las claves privadas nunca salen del navegador: al backend (`api/server.py`) sólo le llegan direcciones y la
 transacción firmada. El backend sólo expone un puñado de métodos RPC, exige `Content-Type: application/json`
@@ -37,8 +38,30 @@ transacción firmada. El backend sólo expone un puñado de métodos RPC, exige 
 (`MAX_FEE_RATE_BTC_KVB`).
 
 Sobre Tor: con **Nodo Umbrel** la transacción se propaga por las redes que tenga habilitadas el nodo. La
-herramienta avisa si el nodo tiene alcance por IPv4/IPv6; para salir sólo por Tor, configurá el nodo de Umbrel
-con conexiones salientes sólo por Tor o usá la opción **Tor → .onion**.
+herramienta avisa si el nodo tiene alcance por IPv4/IPv6; para salir sólo por Tor, activá private broadcast,
+configurá el nodo de Umbrel con conexiones salientes sólo por Tor o usá la opción **Tor → .onion**.
+
+### Private broadcast (Bitcoin Core ≥ 31, recomendado ≥ 32.1)
+
+Con `privatebroadcast=1`, Bitcoin Core manda cada transacción de `sendrawtransaction` a unos pocos peers al
+azar por conexiones Tor/I2P de corta duración, separadas de las conexiones habituales del nodo. Así la
+transacción no queda asociada a tu nodo ni a sus peers de siempre. Es una mejora "best effort", no una
+garantía de anonimato.
+
+Para activarlo en Umbrel:
+
+1. En la app **Bitcoin Node**, revisá que la versión de Bitcoin Core sea **32.1 o superior**. La 32.1 corrige
+   una posible fuga de IP de esta función (y una retransmisión que podía saltear Tor en 31.x).
+2. En los ajustes del nodo, abrí la configuración avanzada (bitcoin.conf / editor de configuración) y
+   agregá la línea `privatebroadcast=1`.
+3. Guardá y dejá que el nodo se reinicie.
+
+La herramienta lo detecta sola llamando a `getprivatebroadcastinfo` (desde 32.1 devuelve `-32601` cuando la
+opción está apagada): muestra la pastilla **private broadcast** en el estado del nodo y, después de
+transmitir, si la transacción sigue en la cola del nodo y cuántos intentos le quedan. En Core 31.x esa RPC
+puede responder aunque la opción esté apagada, así que el estado aparece como `?`.
+
+Los hosts de los exploradores se pueden cambiar con las variables `ONION_MEMPOOL` y `ONION_BLOCKSTREAM`.
 
 La app ahora depende de **Bitcoin Node** (`dependencies: [bitcoin]`) para recibir las credenciales RPC.
 

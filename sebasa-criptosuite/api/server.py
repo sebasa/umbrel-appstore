@@ -4,20 +4,24 @@ Servidor de Cripto Suite: sirve la suite estática (STATIC_DIR) y la API de la
 herramienta Sweep bajo /api/.
 
 Sólo librería estándar. Habla con el nodo Bitcoin de Umbrel por RPC y,
-opcionalmente, con un explorador .onion a través del proxy Tor de Umbrel.
+opcionalmente, con exploradores .onion (mempool.space, Blockstream) a través
+del proxy Tor de Umbrel. Detecta si el nodo tiene activado -privatebroadcast
+(Bitcoin Core >= 31; recomendado >= 32.1).
 
 Las claves privadas NUNCA llegan acá: el navegador sólo envía direcciones
 (para buscar UTXOs) y la transacción ya firmada.
 
 Endpoints (todos bajo /api/):
-  GET  status            red del nodo, altura, alcance onion/clearnet, Tor
+  GET  status            red del nodo, altura, alcance onion/clearnet, Tor,
+                         private broadcast y exploradores .onion disponibles
+  GET  privatebroadcast  ?txid=...  estado en la cola de private broadcast
   GET  fees              estimatesmartfee + mempoolminfee
   POST scan              {"addresses":[...]}  inicia scantxoutset en segundo plano
   GET  scan              estado/progreso/resultado del escaneo
   POST scan/abort        aborta el escaneo
   POST decode            {"hex":...}  decoderawtransaction
   POST test              {"hex":...}  testmempoolaccept
-  POST broadcast         {"hex":..., "method":"node"|"tor"}
+  POST broadcast         {"hex":..., "method":"node"|"tor:mempool"|"tor:blockstream"}
 """
 import base64
 import json
@@ -28,6 +32,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -43,11 +48,22 @@ STATIC_DIR = os.environ.get("STATIC_DIR") or os.path.join(os.path.dirname(os.pat
 # Comisión máxima aceptada por testmempoolaccept/sendrawtransaction, en BTC/kvB
 # (0.10 BTC/kvB = 10 000 sat/vB). Protege contra errores de tipeo groseros.
 MAX_FEE_RATE = float(os.environ.get("MAX_FEE_RATE_BTC_KVB") or 0.10)
-# Explorador .onion para el broadcast vía Tor (API compatible con mempool.space).
-ONION_EXPLORER = os.environ.get(
-    "ONION_EXPLORER", "mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion"
-)
-ONION_PATHS = {"main": "/api/tx", "testnet4": "/testnet4/api/tx", "signet": "/signet/api/tx", "test": "/testnet/api/tx"}
+# Exploradores .onion para el broadcast vía Tor. Ambos exponen la API Esplora:
+# POST <path> con la rawtx en hex como text/plain, responde el txid.
+EXPLORERS = {
+    "mempool": {
+        "name": "mempool.space",
+        "host": os.environ.get("ONION_MEMPOOL") or os.environ.get("ONION_EXPLORER")
+        or "mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion",
+        "paths": {"main": "/api/tx", "testnet4": "/testnet4/api/tx", "signet": "/signet/api/tx", "test": "/testnet/api/tx"},
+    },
+    "blockstream": {
+        "name": "Blockstream",
+        "host": os.environ.get("ONION_BLOCKSTREAM")
+        or "explorerzydxu5ecjrkwceayqybizmpjjznk5izmitf2modhcusuqlid.onion",
+        "paths": {"main": "/api/tx", "test": "/testnet/api/tx"},
+    },
+}
 
 HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
 ADDR_RE = re.compile(r"^[a-zA-Z0-9]{14,90}$")
@@ -221,10 +237,75 @@ def dechunk(data):
     return out
 
 
+# ── Private broadcast (Bitcoin Core -privatebroadcast) ─────────────────────
+def core_version(subversion):
+    """'/Satoshi:32.1.0/' → (32, 1). None si no es Bitcoin Core."""
+    m = re.search(r"/Satoshi:(\d+)\.(\d+)", subversion or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def pb_entries(res):
+    """getprivatebroadcastinfo: lista de transacciones en cola, sea cual sea la forma."""
+    if isinstance(res, list):
+        return res
+    if isinstance(res, dict):
+        for v in res.values():
+            if isinstance(v, list):
+                return v
+    return []
+
+
+def private_broadcast_state(version):
+    """
+    on / off / unknown / unsupported.
+    Desde 32.1, getprivatebroadcastinfo devuelve -32601 si la opción no está
+    activa, así que la detección es exacta. En 31.x la RPC puede existir aunque
+    la opción esté apagada: si responde, el estado queda como "unknown".
+    """
+    info = {"state": "unsupported", "recommended": bool(version and version >= (32, 1)), "queue": None}
+    if version and version < (31, 0):
+        return info
+    try:
+        res = rpc("getprivatebroadcastinfo", timeout=10)
+    except RPCError as e:
+        if e.code != -32601:
+            info["state"] = "unknown"
+        elif version:  # Core >= 31 sin la RPC habilitada → opción apagada
+            info["state"] = "off"
+        # sin versión de Core reconocible y sin la RPC: queda "unsupported"
+        return info
+    info["queue"] = len(pb_entries(res))
+    info["state"] = "on" if (version is None or version >= (32, 1)) else "unknown"
+    return info
+
+
+def private_broadcast_lookup(txid):
+    if txid and not re.fullmatch(r"[0-9a-fA-F]{64}", txid):
+        raise ValueError("txid inválido")
+    try:
+        entries = pb_entries(rpc("getprivatebroadcastinfo", timeout=10))
+    except RPCError as e:
+        if e.code == -32601:
+            return {"enabled": False}
+        raise
+    out = {"enabled": True, "queue": len(entries)}
+    if txid:
+        t = txid.lower()
+        match = next((e for e in entries if isinstance(e, dict)
+                      and any(isinstance(v, str) and v.lower() == t for v in e.values())), None)
+        out["entry"] = match
+    return out
+
+
+def explorers_for(chain):
+    if not TOR_HOST:
+        return []
+    return [{"id": k, "name": e["name"], "host": e["host"]} for k, e in EXPLORERS.items() if chain in e["paths"]]
+
+
 # ── Info del nodo ───────────────────────────────────────────────────────────
 def node_status():
-    out = {"rpc": f"{RPC_HOST}:{RPC_PORT}", "tor_proxy": bool(TOR_HOST),
-           "onion_explorer": ONION_EXPLORER if TOR_HOST else None, "max_fee_rate_sat_vb": MAX_FEE_RATE * 1e5}
+    out = {"rpc": f"{RPC_HOST}:{RPC_PORT}", "tor_proxy": bool(TOR_HOST), "max_fee_rate_sat_vb": MAX_FEE_RATE * 1e5}
     bc = rpc("getblockchaininfo")
     out.update(chain=bc["chain"], blocks=bc["blocks"], headers=bc["headers"],
                ibd=bc.get("initialblockdownload"), pruned=bc.get("pruned"))
@@ -245,7 +326,8 @@ def node_status():
     clear = [n["name"] for n in out["networks"] if n["name"] in ("ipv4", "ipv6") and n["reachable"]]
     onion = any(n["name"] == "onion" and n["reachable"] for n in out["networks"])
     out["tor_only"] = onion and not clear
-    out["onion_path"] = ONION_PATHS.get(out["chain"])
+    out["explorers"] = explorers_for(out["chain"])
+    out["private_broadcast"] = private_broadcast_state(core_version(out["version"]))
     return out
 
 
@@ -269,22 +351,28 @@ def check_hex(h):
 def broadcast(h, method):
     if method == "node":
         txid = rpc("sendrawtransaction", h, MAX_FEE_RATE)
-        return {"txid": txid, "via": "node"}
-    if method == "tor":
+        version = core_version(rpc("getnetworkinfo").get("subversion"))
+        return {"txid": txid, "via": "node", "private_broadcast": private_broadcast_state(version)["state"]}
+    if method == "tor":  # compatibilidad con la 1.3.x
+        method = "tor:mempool"
+    if method.startswith("tor:"):
+        exp = EXPLORERS.get(method[4:])
+        if not exp:
+            raise ValueError("Explorador .onion desconocido")
         if not TOR_HOST:
             raise ValueError("No hay proxy Tor configurado (TOR_PROXY_IP)")
         chain = rpc("getblockchaininfo")["chain"]
-        path = ONION_PATHS.get(chain)
+        path = exp["paths"].get(chain)
         if not path:
-            raise ValueError(f"El explorador .onion no soporta la red {chain}")
+            raise ValueError(f"{exp['name']} no soporta la red {chain}")
         # Primero validamos contra nuestro propio nodo para no filtrar basura.
         test = rpc("testmempoolaccept", [h], MAX_FEE_RATE)[0]
         if not test.get("allowed"):
             raise ValueError("El nodo rechaza la transacción: " + str(test.get("reject-reason")))
-        code, text = tor_post(ONION_EXPLORER, path, h.encode())
+        code, text = tor_post(exp["host"], path, h.encode())
         if code != 200:
-            raise ValueError(f"El explorador respondió HTTP {code}: {text[:300]}")
-        return {"txid": text, "via": "tor", "explorer": ONION_EXPLORER}
+            raise ValueError(f"{exp['name']} respondió HTTP {code}: {text[:300]}")
+        return {"txid": text, "via": "tor", "explorer": exp["name"], "host": exp["host"]}
     raise ValueError("Método de broadcast desconocido")
 
 
@@ -357,6 +445,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.handle_errors(fees)
         elif r == "/scan":
             self.handle_errors(scan_status)
+        elif r == "/privatebroadcast":
+            q = urllib.parse.parse_qs(self.path.partition("?")[2])
+            self.handle_errors(lambda: private_broadcast_lookup((q.get("txid") or [""])[0]))
         elif r == "/health":
             self.send_json(200, {"ok": True})
         else:
