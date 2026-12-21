@@ -44,59 +44,33 @@ La app ahora depende de **Bitcoin Node** (`dependencies: [bitcoin]`) para recibi
 
 ## Uso local (Docker)
 
-El `docker-compose.yml` referencia la imagen publicada en Docker Hub. Para correr localmente hay que construir primero:
+    docker build -t sebasa/criptosuite:dev .
+    docker run --rm -p 8777:8080 sebasa/criptosuite:dev     # http://127.0.0.1:8777
 
-    docker build -t sebasa/criptosuite:1.0.0 .
-    docker-compose up -d           # levanta en :8777
-    PORT=9000 docker-compose up -d # puerto personalizado
-    docker-compose down
-
-Para reconstruir tras cambios:
-
-    docker build -t sebasa/criptosuite:1.0.0 .
-    docker-compose up -d
+Sin variables `BITCOIN_RPC_*` la suite funciona igual; el Sweep sólo queda sin nodo (UTXOs a mano,
+copiar la rawtx).
 
 ## Uso local (sin Docker)
 
-    python serve.py                # http://127.0.0.1:8777
-    # o: python -m http.server 8777
+    STATIC_DIR=. python3 api/server.py      # http://127.0.0.1:8080
 
 No abrir `index.html` directamente con `file://`: Chrome bloquea subrecursos de iframes file://.
 
-## Umbrel: sin imagen propia
+## Umbrel: imagen propia
 
-Desde la versión 1.2.0 el `docker-compose.yml` usa la imagen oficial `nginx` (multi-arch,
-amd64/arm64) y monta `index.html`, `tools/` y `nginx.conf` desde `${APP_DATA_DIR}`; desde la 1.3.0 el
-backend del Sweep corre en la imagen oficial `python:alpine` montando `api/`. Todo sale de `${APP_DATA_DIR}`, que es donde Umbrel
-copia esta carpeta al instalar o actualizar la app. Para cambiar las herramientas alcanza
-con commitear los archivos y subir la versión en `umbrel-app.yml`; no hace falta publicar
-nada en Docker Hub. El `Dockerfile` queda sólo para uso local.
+Desde la 1.3.1 la app es una imagen propia multi-arch (`sebasa/criptosuite`, Docker Hub) con la suite y
+el backend del Sweep adentro, servidos por `api/server.py` (sólo librería estándar de Python). La
+compila y fija en `docker-compose.yml` el workflow de release en cada push que toque el código.
 
-## Umbrel
-
-La estructura del app store ya está lista:
-
-    sebasa-criptosuite/
-      umbrel-app.yml
-      docker-compose.yml    ← usa image:, no build:
-      index.html
-      Dockerfile
-      tools/
-
-Para agregar al app store en Umbrel:
-
-1. Publicar la imagen: `docker build + docker push` (ver arriba)
-2. Agregar este repositorio como Community App Store en Umbrel
-3. Instalar desde la tienda
+Antes se montaban los archivos desde `${APP_DATA_DIR}`, pero Umbrel sólo copia la carpeta de la app al
+**instalar**, no al actualizar: las actualizaciones quedaban con archivos viejos.
 
 ## Estructura del proyecto
 
     index.html                              shell (sidebar + iframes)
-    nginx.conf                              estáticos + proxy /api/ → backend del Sweep
-    api/server.py                           backend del Sweep (stdlib, RPC al nodo + SOCKS5 Tor)
-    Dockerfile                              nginx:alpine con los archivos
-    docker-compose.yml                      referencia imagen publicada (Umbrel / prod)
-    serve.py                                alternativa sin Docker
+    api/server.py                           servidor: estáticos + API del Sweep (stdlib, RPC + SOCKS5 Tor)
+    Dockerfile                              imagen propia (python:alpine + suite)
+    docker-compose.yml                      imagen publicada y fijada por el workflow
     tools/
       bip39/                                iancoleman/bip39
       warpwallet-1.0.8/                     keybase/warpwallet
@@ -112,5 +86,4 @@ Para agregar al app store en Umbrel:
 1. Copiar el proyecto en `tools/<nombre>/`
 2. Agregar un `<button data-tool data-src>` y un `<iframe id="f-nombre">` en `index.html`
 3. Extender el objeto `frames` en el script de `index.html`
-4. Reconstruir y republicar: `docker build -t sebasa/criptosuite:<nueva-version> . && docker push ...`
-5. Actualizar el tag en `docker-compose.yml` y `umbrel-app.yml`
+4. Commit + push: el workflow compila la imagen, la fija y sube la versión

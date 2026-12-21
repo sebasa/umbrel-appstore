@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-API mínima para la herramienta Sweep de Cripto Suite.
+Servidor de Cripto Suite: sirve la suite estática (STATIC_DIR) y la API de la
+herramienta Sweep bajo /api/.
 
-Sólo librería estándar (corre sobre la imagen oficial python:alpine, sin
-imagen propia). Habla con el nodo Bitcoin de Umbrel por RPC y, opcionalmente,
-con un explorador .onion a través del proxy Tor de Umbrel.
+Sólo librería estándar. Habla con el nodo Bitcoin de Umbrel por RPC y,
+opcionalmente, con un explorador .onion a través del proxy Tor de Umbrel.
 
 Las claves privadas NUNCA llegan acá: el navegador sólo envía direcciones
 (para buscar UTXOs) y la transacción ya firmada.
@@ -29,7 +29,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 # ── Configuración (variables que inyecta Umbrel) ────────────────────────────
 RPC_HOST = os.environ.get("BITCOIN_RPC_HOST") or os.environ.get("APP_BITCOIN_NODE_IP", "127.0.0.1")
@@ -39,6 +39,7 @@ RPC_PASS = os.environ.get("BITCOIN_RPC_PASS") or os.environ.get("APP_BITCOIN_RPC
 TOR_HOST = os.environ.get("TOR_PROXY_IP", "")
 TOR_PORT = int(os.environ.get("TOR_PROXY_PORT") or 9050)
 LISTEN_PORT = int(os.environ.get("PORT") or 8080)
+STATIC_DIR = os.environ.get("STATIC_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 # Comisión máxima aceptada por testmempoolaccept/sendrawtransaction, en BTC/kvB
 # (0.10 BTC/kvB = 10 000 sat/vB). Protege contra errores de tipeo groseros.
 MAX_FEE_RATE = float(os.environ.get("MAX_FEE_RATE_BTC_KVB") or 0.10)
@@ -288,12 +289,25 @@ def broadcast(h, method):
 
 
 # ── HTTP ────────────────────────────────────────────────────────────────────
-class Handler(BaseHTTPRequestHandler):
-    server_version = "sweep-api"
+class Handler(SimpleHTTPRequestHandler):
+    server_version = "criptosuite"
     protocol_version = "HTTP/1.1"
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=STATIC_DIR, **kwargs)
+
+    def is_api(self):
+        return self.path == "/api" or self.path.startswith("/api/")
+
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s %s\n" % (self.command, fmt % args))
+        if self.is_api():  # los estáticos no llenan el log
+            sys.stderr.write("%s %s\n" % (self.command, fmt % args))
+
+    def end_headers(self):
+        if not self.is_api():
+            # Que el navegador revalide siempre: tras una actualización se ve la versión nueva.
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
 
     def send_json(self, code, obj):
         body = json.dumps(obj).encode()
@@ -334,6 +348,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(502, {"error": f"Error de red: {e}"})
 
     def do_GET(self):
+        if not self.is_api():
+            return super().do_GET()
         r = self.route()
         if r == "/status":
             self.handle_errors(node_status)
@@ -347,6 +363,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "no encontrado"})
 
     def do_POST(self):
+        if not self.is_api():
+            self.send_error(405)
+            return
         routes = {
             "/scan": lambda b: start_scan(b.get("addresses")),
             "/scan/abort": lambda b: {"aborted": rpc("scantxoutset", "abort")},
@@ -369,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     srv = ThreadingHTTPServer(("0.0.0.0", LISTEN_PORT), Handler)
     srv.daemon_threads = True
-    print(f"sweep-api escuchando en :{LISTEN_PORT} — RPC {RPC_HOST}:{RPC_PORT} — Tor {TOR_HOST or 'no'}:{TOR_PORT}", flush=True)
+    print(f"criptosuite escuchando en :{LISTEN_PORT} — estáticos {os.path.abspath(STATIC_DIR)} — RPC {RPC_HOST}:{RPC_PORT} — Tor {TOR_HOST or 'no'}:{TOR_PORT}", flush=True)
     srv.serve_forever()
 
 

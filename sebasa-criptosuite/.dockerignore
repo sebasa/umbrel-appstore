@@ -1,0 +1,9 @@
+umbrel-app.yml
+docker-compose.yml
+README.md
+icon.svg
+Dockerfile
+.dockerignore
+**/.DS_Store
+**/__pycache__
+tools/warpwallet-1.0.8/test
