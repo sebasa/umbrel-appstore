@@ -55,13 +55,16 @@
     </div>
   </header>
 
-  <textarea id="url" rows="3" placeholder="Pegá uno o varios links (YouTube, SoundCloud, Bandcamp, Beatport, Tidal…), uno por línea"></textarea>
+  <textarea id="url" rows="3" placeholder="Pegá uno o varios links (YouTube, Spotify, SoundCloud, Bandcamp, Beatport, Tidal…), uno por línea"></textarea>
   <div class="row">
     <select id="tool">
       <option value="auto">Auto (según el link)</option>
       <option value="yt-dlp">Forzar yt-dlp</option>
       <option value="beatportdl">Forzar beatportdl</option>
       <option value="tidal">Forzar tidal-dl</option>
+      <option value="spotdl">Forzar spotDL (Spotify)</option>
+      <option value="soundcloud">Forzar scdl (SoundCloud)</option>
+      <option value="bandcamp">Forzar Bandcamp</option>
     </select>
     <span class="grow"></span>
     <button id="btnGo">Descargar</button>
@@ -91,11 +94,29 @@
   <h2 style="margin-top:10px">Opciones de Tidal <span class="sub">(settings.json: calidad, plantillas de nombre…)</span></h2>
   <textarea id="cfgT" spellcheck="false"></textarea>
 
-  <h2>yt-dlp <span class="sub">(yt-dlp.conf)</span></h2>
+  <h2>Spotify — spotDL <span class="sub">(opciones, una por línea)</span></h2>
+  <textarea id="cfgS" spellcheck="false" style="min-height:110px"></textarea>
+
+  <h2>SoundCloud — scdl <span class="sub">(scdl.cfg: <code>auth_token</code> opcional para Go+)</span></h2>
+  <textarea id="cfgC" spellcheck="false" style="min-height:110px"></textarea>
+
+  <h2>Bandcamp <span class="sub" id="bcState"></span></h2>
+  <div class="box">
+    <div class="sub">Con las cookies de tu sesión, los discos que compraste se bajan en el formato elegido. El resto se baja del stream público (MP3 128 kbps, lo máximo que ofrece Bandcamp).</div>
+    <div class="row">
+      <label class="sub" for="bcFmt">Formato de compras</label>
+      <select id="bcFmt"></select>
+      <span class="grow"></span>
+      <button class="ghost small" id="btnBcClear">Borrar cookies</button>
+    </div>
+    <textarea id="bcCookies" spellcheck="false" style="min-height:70px;margin-top:8px" placeholder="Pegá acá cookies.txt (formato Netscape) o el header Cookie de bandcamp.com con tu sesión iniciada. Se guardan y no se vuelven a mostrar."></textarea>
+  </div>
+
+  <h2>yt-dlp <span class="sub">(yt-dlp.conf: YouTube y demás sitios)</span></h2>
   <textarea id="cfgY" spellcheck="false"></textarea>
 
   <div class="row" style="margin-top:12px">
-    <button class="ghost small" id="btnUpd">Actualizar yt-dlp</button>
+    <button class="ghost small" id="btnUpd">Actualizar descargadores</button>
     <span class="grow sub" id="cfgMsg"></span>
     <button class="ghost" id="btnClose">Cerrar</button>
     <button id="btnSave">Guardar</button>
@@ -116,7 +137,7 @@ function fmtLeft(sec) {
 }
 const labels = { queued:'En cola', running:'Descargando', done:'Listo', error:'Error' };
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const toolName = t => t === 'tidal' ? 'tidal-dl' : t;
+const toolName = t => ({ tidal:'tidal-dl', spotdl:'spotDL', soundcloud:'scdl', bandcamp:'Bandcamp' })[t] || t;
 const post = (path, body) => api(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body || {}) });
 const put = (path, body) => api(path, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
 
@@ -203,8 +224,12 @@ async function tidalStatus() {
 }
 $('#btnSettings').onclick = async () => {
   $('#cfgMsg').textContent = ''; $('#tidalFlow').style.display = 'none';
-  const [y, b, t] = await Promise.all([api('api/config/yt-dlp'), api('api/config/beatportdl'), api('api/config/tidal')]);
+  const [y, b, t, sp, sc, bc] = await Promise.all([api('api/config/yt-dlp'), api('api/config/beatportdl'), api('api/config/tidal'),
+    api('api/config/spotdl'), api('api/config/scdl'), api('api/bandcamp')]);
   $('#cfgY').value = y.content; $('#cfgB').value = b.content; $('#cfgT').value = t.content;
+  $('#cfgS').value = sp.content; $('#cfgC').value = sc.content;
+  $('#bcFmt').innerHTML = bc.formats.map(f => `<option${f === bc.format ? ' selected' : ''}>${f}</option>`).join('');
+  $('#bcCookies').value = ''; bcState(bc.has_cookies);
   await tidalStatus();
   $('#dlg').showModal();
 };
@@ -214,11 +239,20 @@ $('#btnSave').onclick = async () => {
     await put('api/config/yt-dlp', { content: $('#cfgY').value });
     await put('api/config/beatportdl', { content: $('#cfgB').value });
     await put('api/config/tidal', { content: $('#cfgT').value });
+    await put('api/config/spotdl', { content: $('#cfgS').value });
+    await put('api/config/scdl', { content: $('#cfgC').value });
+    const bc = await put('api/bandcamp', { format: $('#bcFmt').value, cookies: $('#bcCookies').value });
+    $('#bcCookies').value = ''; bcState(bc.has_cookies);
     $('#cfgMsg').textContent = 'Guardado ✓';
   } catch (e) { $('#cfgMsg').textContent = e.message; }
 };
+function bcState(has) { $('#bcState').textContent = has ? '· cookies guardadas ✓' : '· sin cookies (sólo stream público)'; }
+$('#btnBcClear').onclick = async () => {
+  try { const r = await put('api/bandcamp', { format: $('#bcFmt').value, clear_cookies: true }); bcState(r.has_cookies); $('#cfgMsg').textContent = 'Cookies de Bandcamp borradas'; }
+  catch (e) { $('#cfgMsg').textContent = e.message; }
+};
 $('#btnUpd').onclick = async () => {
-  $('#cfgMsg').textContent = 'Actualizando yt-dlp…';
+  $('#cfgMsg').textContent = 'Actualizando descargadores (puede tardar un par de minutos)…';
   try { const r = await post('api/update-ytdlp'); $('#cfgMsg').textContent = `yt-dlp ${r.version} ${r.ok ? '✓' : '(falló)'}`; }
   catch (e) { $('#cfgMsg').textContent = e.message; }
 };

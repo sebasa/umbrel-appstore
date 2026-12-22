@@ -6,16 +6,17 @@ category: media
 name: Temp Music
 icon: https://raw.githubusercontent.com/sebasa/umbrel-appstore/main/sebasa-tempmusic/icon.svg
 version: "1.0.2"
-tagline: Descargá música con yt-dlp, Beatport y Tidal; se borra sola a las 24 h
+tagline: Descargá música de YouTube, Spotify, SoundCloud, Bandcamp, Beatport y Tidal; se borra sola a las 24 h
 description: >-
-  Pegás un link (YouTube, SoundCloud, Bandcamp, Beatport, Tidal, etc.) y la app corre yt-dlp, beatportdl o tidaler con tu configuración. Los archivos quedan disponibles para bajar desde el navegador y se eliminan automáticamente pasadas 24 horas.
+  Pegás un link (YouTube, Spotify, SoundCloud, Bandcamp, Beatport, Tidal, etc.) y la app corre la herramienta que corresponde (yt-dlp, spotDL, scdl, Bandcamp, beatportdl o tidaler) con tu configuración y en la mejor calidad disponible. Los archivos quedan disponibles para bajar desde el navegador y se eliminan automáticamente pasadas 24 horas.
 
 
-  Primer uso: entrá con la contraseña que Umbrel muestra para esta app, abrí Ajustes y cargá tus credenciales de Beatport (username y password) y/o iniciá sesión en Tidal.
+  Primer uso: entrá con la contraseña que Umbrel muestra para esta app, abrí Ajustes y cargá tus credenciales de Beatport (username y password), iniciá sesión en Tidal y, opcionalmente, pegá las cookies de Bandcamp (para bajar tus compras en FLAC) y el token de SoundCloud Go+.
 
 
   La app tiene su propio login, por eso Umbrel no pide el suyo: se puede exponer con un túnel de Cloudflare sin que choque con el login de Umbrel.
-releaseNotes: ""
+releaseNotes: >-
+  Nuevos descargadores: spotDL para Spotify (busca el tema en YouTube Music, Opus sin recodificar), scdl para SoundCloud (archivo original o FLAC cuando existe, token Go+ opcional) y Bandcamp (tus compras en FLAC u otro formato vía cookies; lo demás con yt-dlp). Se configuran en Ajustes.
 developer: Sebasa
 website: https://github.com/sebasa/umbrel-appstore
 dependencies: []

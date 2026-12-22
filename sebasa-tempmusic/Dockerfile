@@ -1,7 +1,7 @@
 FROM python:3.13-slim
 
 LABEL org.opencontainers.image.title="Temp Music"
-LABEL org.opencontainers.image.description="Descarga música con yt-dlp, beatportdl y tidaler; borrado automático a las 24 h"
+LABEL org.opencontainers.image.description="Descarga música con yt-dlp, beatportdl, tidaler, spotDL, scdl y bandcampsync; borrado automático a las 24 h"
 LABEL org.opencontainers.image.source="https://github.com/sebasa/umbrel-appstore"
 
 ARG TARGETARCH
@@ -12,13 +12,21 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # tidaler = fork mantenido de tidal-dl-ng (el paquete original ya no está en PyPI)
-RUN pip install --no-cache-dir flask gunicorn pyyaml mutagen "yt-dlp[default]" tidaler
+# bandcampsync = compras de Bandcamp en FLAC (requiere curl-cffi >= 0.17)
+RUN pip install --no-cache-dir flask gunicorn pyyaml mutagen "yt-dlp[default]" tidaler bandcampsync
+
+# scdl y spotDL van en entornos propios: dependen de soundcloud-v2, que exige
+# curl-cffi < 0.16 (choca con bandcampsync), y spotDL además fija yt-dlp < 2027.
+RUN python -m venv /opt/scdl && /opt/scdl/bin/pip install --no-cache-dir scdl \
+ && ln -s /opt/scdl/bin/scdl /usr/local/bin/scdl \
+ && python -m venv /opt/spotdl && /opt/spotdl/bin/pip install --no-cache-dir spotdl \
+ && ln -s /opt/spotdl/bin/spotdl /usr/local/bin/spotdl
 
 COPY fetch-beatportdl.sh /tmp/fetch-beatportdl.sh
 RUN sh /tmp/fetch-beatportdl.sh "${TARGETARCH}" && rm /tmp/fetch-beatportdl.sh
 
 WORKDIR /app
-COPY server.py entrypoint.sh ./
+COPY server.py bandcamp_purchase.py entrypoint.sh ./
 COPY static ./static
 RUN chmod +x entrypoint.sh && mkdir -p /data
 

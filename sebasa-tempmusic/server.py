@@ -1,12 +1,16 @@
-"""Temp Music: descarga música con yt-dlp / beatportdl / tidaler y la borra pasadas TTL_HOURS horas."""
+"""Temp Music: descarga música con yt-dlp / beatportdl / tidaler / spotDL / scdl / bandcampsync
+y la borra pasadas TTL_HOURS horas."""
+import configparser
 import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -39,6 +43,14 @@ TIDAL_CONF = TIDAL_DIR / "settings.json"
 TIDAL_TOKEN = TIDAL_DIR / "token.json"
 TIDAL_ENV = {**os.environ, "XDG_CONFIG_HOME": str(CONFIG), "HOME": str(DATA / "home"),
              "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"}
+TOOL_ENV = TIDAL_ENV  # spotDL y scdl también guardan config/caché bajo /data
+SPOTDL_ARGS = CONFIG / "spotdl.args"
+SCDL_CONF = CONFIG / "scdl" / "scdl.cfg"  # scdl lee $XDG_CONFIG_HOME/scdl/scdl.cfg
+BC_CONF = CONFIG / "bandcamp.json"
+BC_COOKIES = CONFIG / "bandcamp-cookies.txt"
+BC_SCRIPT = Path(__file__).with_name("bandcamp_purchase.py")
+BC_FORMATS = ["flac", "alac", "wav", "aiff-lossless", "mp3-320", "mp3-v0", "aac-hi", "vorbis"]
+BC_NOT_PURCHASED = 3
 
 META = "_job.json"
 LOG = "_log.txt"
@@ -54,6 +66,30 @@ DEFAULT_YTDLP = """\
 --embed-metadata
 --no-playlist
 -o "%(artist,uploader)s - %(title)s.%(ext)s"
+"""
+
+DEFAULT_SPOTDL = """\
+# Opciones de spotDL (una por línea). La app agrega la carpeta de salida.
+# spotDL busca cada tema de Spotify en YouTube Music y baja ese audio.
+# Máxima calidad sin recomprimir: opus original (~160 kbps).
+# Con YouTube Music Premium: cambiá a "--format m4a" y agregá
+#   --cookie-file /data/config/cookies-youtube.txt
+# (cookies exportadas en formato Netscape) para bajar AAC de 256 kbps.
+--audio youtube-music youtube
+--format opus
+--bitrate disable
+"""
+
+DEFAULT_SCDL = """\
+[scdl]
+# Token OAuth de SoundCloud (opcional). Con una cuenta Go+ habilita el stream de alta
+# calidad (AAC 256 kbps). Sin token se baja el archivo original si el artista lo permite
+# (a veces WAV/FLAC) o, si no, el mejor stream público.
+auth_token =
+client_id =
+path = .
+name_format = %(uploader)s - %(title)s.%(ext)s
+playlist_name_format = %(playlist_index)s. %(uploader)s - %(title)s.%(ext)s
 """
 
 DEFAULT_BP = """\
@@ -82,10 +118,16 @@ running = set()
 
 # ---------- utilidades ----------
 def setup():
-    for d in (CONFIG, DOWNLOADS, INCOMING, DATA / "home", TIDAL_DIR):
+    for d in (CONFIG, DOWNLOADS, INCOMING, DATA / "home", TIDAL_DIR, SCDL_CONF.parent):
         d.mkdir(parents=True, exist_ok=True)
     if not YTDLP_CONF.exists():
         YTDLP_CONF.write_text(DEFAULT_YTDLP)
+    if not SPOTDL_ARGS.exists():
+        SPOTDL_ARGS.write_text(DEFAULT_SPOTDL)
+    if not SCDL_CONF.exists():
+        SCDL_CONF.write_text(DEFAULT_SCDL)
+    if not BC_CONF.exists():
+        BC_CONF.write_text(json.dumps({"format": "flac"}))
     if not BP_CONF.exists():
         BP_CONF.write_text(DEFAULT_BP)
     if BP_BIN_SRC.exists():
@@ -145,15 +187,84 @@ def list_files(p):
     return out
 
 
+TOOLS = ("yt-dlp", "beatportdl", "tidal", "spotdl", "soundcloud", "bandcamp")
+
+
+def host_is(host, *domains):
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
 def detect_tool(url, choice):
-    if choice in ("yt-dlp", "beatportdl", "tidal"):
+    if choice in TOOLS:
         return choice
     host = (urlparse(url).hostname or "").lower()
-    if host.endswith("beatport.com") or host.endswith("beatsource.com"):
+    if host_is(host, "beatport.com", "beatsource.com"):
         return "beatportdl"
-    if host == "tidal.com" or host.endswith(".tidal.com"):
+    if host_is(host, "tidal.com"):
         return "tidal"
+    if host_is(host, "spotify.com", "spotify.link"):
+        return "spotdl"
+    if host_is(host, "soundcloud.com", "snd.sc"):
+        return "soundcloud"
+    if host_is(host, "bandcamp.com"):
+        return "bandcamp"
     return "yt-dlp"
+
+
+def args_file(path):
+    """Archivo de opciones estilo yt-dlp.conf: una o más opciones por línea, # comenta."""
+    out = []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            out += shlex.split(line)
+    return out
+
+
+def bc_settings():
+    try:
+        cfg = json.loads(BC_CONF.read_text())
+    except Exception:
+        cfg = {}
+    fmt = cfg.get("format") if cfg.get("format") in BC_FORMATS else "flac"
+    has_cookies = BC_COOKIES.exists() and bool(BC_COOKIES.read_text().strip())
+    return fmt, has_cookies
+
+
+def run_bandcamp(url, p):
+    fmt, has_cookies = bc_settings()
+    if has_cookies:
+        log(p, f"$ bandcamp (compras, {fmt}) {url}")
+        code = stream([sys.executable, str(BC_SCRIPT), url, str(p), fmt, str(BC_COOKIES)], p)
+        if code == 0:
+            return 0
+        log(p, "No es una compra de tu cuenta: bajo el stream público." if code == BC_NOT_PURCHASED
+            else "Falló la descarga de compras (revisá las cookies): bajo el stream público.")
+    # Stream público de Bandcamp: MP3 128 kbps es lo máximo que ofrece. Se baja tal cual,
+    # sin recomprimir, y con los discos completos (no aplica --no-playlist).
+    cmd = ["yt-dlp", "--ignore-config", "--newline", "--no-colors", "-f", "bestaudio/best",
+           "--embed-metadata", "--embed-thumbnail", "--yes-playlist",
+           "-o", "%(artist,uploader)s - %(title)s.%(ext)s", "-P", str(p), "--", url]
+    log(p, "$ yt-dlp (Bandcamp, stream público) " + url)
+    return stream(cmd, p)
+
+
+def run_soundcloud(url, p):
+    # El original se baja si el artista lo permite (--flac lo pasa a FLAC sólo si es sin pérdida);
+    # si no, el mejor stream disponible para la cuenta del token.
+    cmd = ["scdl", "-l", url, "--path", str(p), "-c", "--original-art", "--flac", "--hide-progress"]
+    parts = [s for s in urlparse(url).path.split("/") if s]
+    if len(parts) == 1:  # link a un perfil: bajar sus temas subidos
+        cmd.append("-t")
+    log(p, "$ scdl -l " + url)
+    return stream(cmd, p, cwd=str(p), env=TOOL_ENV)
+
+
+def run_spotdl(url, p):
+    cmd = ["spotdl", "download", url, *args_file(SPOTDL_ARGS), "--simple-tui",
+           "--output", str(p / "{artists} - {title}.{output-ext}")]
+    log(p, "$ spotdl download " + url)
+    return stream(cmd, p, cwd=str(p), env=TOOL_ENV)
 
 
 def stream(cmd, p, cwd=None, env=None):
@@ -213,6 +324,12 @@ def run_job(job_id):
                    "--no-colors", "-P", str(p), "--", url]
             log(p, "$ yt-dlp " + url)
             code = stream(cmd, p)
+        elif tool == "spotdl":
+            code = run_spotdl(url, p)
+        elif tool == "soundcloud":
+            code = run_soundcloud(url, p)
+        elif tool == "bandcamp":
+            code = run_bandcamp(url, p)
         elif tool == "tidal":
             with tidal_lock:
                 prepare_tidal_config(p)
@@ -440,14 +557,24 @@ def get_zip(job_id):
 
 
 # ---------- configuración ----------
-CONFIGS = {"yt-dlp": YTDLP_CONF, "beatportdl": BP_CONF, "tidal": TIDAL_CONF}
+CONFIGS = {"yt-dlp": YTDLP_CONF, "beatportdl": BP_CONF, "tidal": TIDAL_CONF,
+           "spotdl": SPOTDL_ARGS, "scdl": SCDL_CONF}
 PW_LINE = re.compile(r"^(\s*password\s*:\s*).*$", re.M)
+SC_TOKEN_LINE = re.compile(r"^(\s*auth_token\s*=[ \t]*)(\S.*)$", re.M)
+
+
+def scdl_token(text):
+    cp = configparser.RawConfigParser()
+    cp.read_string(text)
+    return cp.get("scdl", "auth_token", fallback="").strip()
 
 
 def mask_secrets(name, text):
-    """La contraseña de Beatport nunca sale del servidor una vez guardada."""
+    """La contraseña de Beatport y el token de SoundCloud nunca salen del servidor una vez guardados."""
     if name == "beatportdl":
         return PW_LINE.sub(lambda m: f'{m.group(1)}"{MASK}"', text)
+    if name == "scdl":
+        return SC_TOKEN_LINE.sub(lambda m: f"{m.group(1)}{MASK}", text)
     return text
 
 
@@ -460,6 +587,12 @@ def restore_secrets(name, text):
         if new_pw == MASK:
             old_pw = (yaml.safe_load(BP_CONF.read_text()) or {}).get("password", "")
             return PW_LINE.sub(lambda m: f"{m.group(1)}{json.dumps(old_pw)}", text, count=1)
+    if name == "scdl" and scdl_token(text) == MASK:
+        try:
+            old = scdl_token(SCDL_CONF.read_text())
+        except Exception:
+            old = ""
+        return SC_TOKEN_LINE.sub(lambda m: f"{m.group(1)}{old}", text, count=1)
     return text
 
 
@@ -483,6 +616,15 @@ def put_config(name):
         elif name == "tidal":
             if not isinstance(json.loads(content), dict):
                 raise ValueError("debe ser un objeto JSON")
+        elif name == "scdl":
+            cp = configparser.RawConfigParser()
+            cp.read_string(content)
+            if not cp.has_section("scdl"):
+                raise ValueError("falta la sección [scdl]")
+        elif name == "spotdl":
+            args_from = [shlex.split(l) for l in content.splitlines() if l.strip() and not l.strip().startswith("#")]
+            if any(a in ("--output", "-o") for line in args_from for a in line):
+                raise ValueError("no pongas --output: la carpeta la maneja la app")
     except Exception as e:  # noqa: BLE001
         return jsonify(error=f"Formato inválido: {e}"), 400
     CONFIGS[name].write_text(restore_secrets(name, content))
@@ -562,12 +704,46 @@ def tidal_logout():
     return jsonify(ok=True)
 
 
+@app.get("/api/bandcamp")
+def bandcamp_get():
+    fmt, has_cookies = bc_settings()
+    return jsonify(format=fmt, formats=BC_FORMATS, has_cookies=has_cookies)
+
+
+@app.put("/api/bandcamp")
+def bandcamp_put():
+    """Las cookies nunca se devuelven: sólo se reemplazan (cookies no vacío) o se borran (clear_cookies)."""
+    body = request.get_json(silent=True) or {}
+    fmt = body.get("format", "flac")
+    if fmt not in BC_FORMATS:
+        return jsonify(error=f"Formato inválido: {fmt}"), 400
+    BC_CONF.write_text(json.dumps({"format": fmt}))
+    if body.get("clear_cookies"):
+        BC_COOKIES.unlink(missing_ok=True)
+    elif (body.get("cookies") or "").strip():
+        BC_COOKIES.write_text(body["cookies"].strip() + "\n")
+        BC_COOKIES.chmod(0o600)
+    return jsonify(ok=True, has_cookies=bc_settings()[1])
+
+
+UPDATES = [  # (comando, descripción). scdl y spotDL viven en venvs propios (ver Dockerfile).
+    (["pip", "install", "-U", "--no-cache-dir", "yt-dlp[default]", "tidaler", "bandcampsync"], "yt-dlp/tidaler/bandcampsync"),
+    (["/opt/scdl/bin/pip", "install", "-U", "--no-cache-dir", "scdl"], "scdl"),
+    (["/opt/spotdl/bin/pip", "install", "-U", "--no-cache-dir", "spotdl"], "spotDL"),
+]
+
+
 @app.post("/api/update-ytdlp")
 def update_ytdlp():
-    r = subprocess.run(["pip", "install", "-U", "--no-cache-dir", "yt-dlp[default]"],
-                       capture_output=True, text=True, timeout=300)
+    ok, out = True, ""
+    for cmd, name in UPDATES:
+        if not Path(cmd[0]).exists() and not shutil.which(cmd[0]):
+            continue
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        ok = ok and r.returncode == 0
+        out += f"[{name}] " + (r.stdout[-300:] + r.stderr[-300:]).strip() + "\n"
     v = subprocess.run(["yt-dlp", "--version"], capture_output=True, text=True).stdout.strip()
-    return jsonify(ok=r.returncode == 0, version=v, output=r.stdout[-500:] + r.stderr[-500:])
+    return jsonify(ok=ok, version=v, output=out[-1500:])
 
 
 @app.get("/api/info")

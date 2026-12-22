@@ -6,6 +6,9 @@ Pegás un link y la app corre la herramienta que corresponde con tu configuraci�
 |------|-------------|
 | beatport.com / beatsource.com | [beatportdl](https://github.com/unspok3n/beatportdl) |
 | tidal.com | [tidaler](https://pypi.org/project/tidaler/) (fork mantenido de tidal-dl-ng; el paquete original ya no está en PyPI) |
+| open.spotify.com / spotify.link | [spotDL](https://github.com/spotDL/spotify-downloader) |
+| soundcloud.com / snd.sc | [scdl](https://github.com/scdl-org/scdl) |
+| *.bandcamp.com | compras vía [bandcampsync](https://github.com/meeb/bandcampsync), lo demás yt-dlp |
 | todo lo demás | yt-dlp |
 
 Cada descarga queda en su carpeta y se **borra sola a las 24 h** (revisión cada 5 min). Se baja archivo por archivo o todo junto en `.zip`.
@@ -17,8 +20,11 @@ Todo desde la propia app → **Ajustes**:
 - **Beatport:** primer cuadro, `username:` y `password:` (archivo `beatportdl-config.yml`). Una vez guardada, la contraseña no vuelve a mostrarse (aparece como `********`; si la dejás así se conserva la guardada).
 - **Tidal:** botón **Iniciar sesión en Tidal** → abrís el link, iniciás sesión, y pegás la URL de la página «Oops» donde terminás. El token queda guardado; no hay usuario/clave que guardar. Calidad y plantillas de nombre están en el cuadro *Opciones de Tidal* (`quality_audio`: `LOW`, `HIGH`, `LOSSLESS`, `HI_RES_LOSSLESS`).
 - **yt-dlp:** cuadro `yt-dlp.conf`, una opción por línea.
+- **spotDL:** cuadro de argumentos (`spotdl.args`). Por defecto toma el audio de YouTube Music en Opus sin recodificar (~160 kbps, lo máximo que da YouTube gratis). Con cookies de YouTube Music Premium (`--cookie-file`) y `--format m4a` se llega a AAC 256 kbps. `--output` lo pone la app.
+- **SoundCloud:** cuadro `scdl.cfg`. Baja el archivo original si el artista lo habilitó; si no, el mejor stream (FLAC cuando hay lossless). Con `auth_token` de una cuenta Go+ obtiene los streams de 256 kbps. El token se guarda y se muestra enmascarado.
+- **Bandcamp:** formato (FLAC por defecto) y cookies de tu sesión (formato Netscape `cookies.txt` o el header `Cookie`). Con cookies, si el link es de algo que compraste, baja el archivo de descarga oficial en ese formato; si no lo compraste o no hay cookies, usa yt-dlp (stream público, MP3 128 kbps). Las cookies nunca se devuelven por la API.
 
-En disco viven en `${APP_DATA_DIR}/data/app/config/` dentro del Umbrel (`beatportdl-config.yml`, `yt-dlp.conf`, `tidaler/settings.json`, `tidaler/token.json`).
+En disco viven en `${APP_DATA_DIR}/data/app/config/` dentro del Umbrel (`beatportdl-config.yml`, `yt-dlp.conf`, `tidaler/settings.json`, `tidaler/token.json`, `spotdl.args`, `scdl/scdl.cfg`, `bandcamp.json`, `bandcamp-cookies.txt`).
 
 ## Acceso y túnel de Cloudflare
 
@@ -29,5 +35,6 @@ Para publicarla, en Cloudflare Zero Trust → Networks → Tunnels, agregá un *
 ## Notas
 
 - Las descargas de Beatport y de Tidal se hacen de a una (comparten carpeta/config); yt-dlp corre hasta 2 en paralelo (`MAX_PARALLEL_JOBS`).
-- yt-dlp y tidaler se actualizan solos en cada arranque (yt-dlp también desde Ajustes).
+- Todos los descargadores se actualizan solos en cada arranque y desde Ajustes → *Actualizar descargadores*. scdl y spotDL viven en venvs propios (`/opt/scdl`, `/opt/spotdl`) porque sus dependencias chocan con las de bandcampsync.
+- Bandcamp con dominio propio (no `*.bandcamp.com`) no se detecta solo: elegí *Bandcamp* en el selector. Para que matchee una compra, pegá el link del álbum o tema tal como figura en tu colección.
 - Imagen propia en GHCR: el workflow *Release apps* la construye y fija el digest. La primera vez, hacé el paquete público en GitHub → Packages.

@@ -10,7 +10,7 @@ Community App Store for Umbrel with Bitcoin tools and media apps.
 | **sebasa-mempool-watcher** | 7890 | Real-time Bitcoin address monitor with webhook alerts |
 | **sebasa-blockparser** | 7899 | Export raw blockchain data to CSV (rusty-blockparser GUI) |
 | **sebasa-criptosuite** | 8777 | Bitcoin offline tools suite in isolated iframes + key sweep with broadcast via your node |
-| **sebasa-tempmusic** | 7893 | yt-dlp + beatportdl + tidal-dl con web UI; los archivos se borran a las 24 h |
+| **sebasa-tempmusic** | 7893 | yt-dlp + spotDL + scdl + Bandcamp + beatportdl + tidal-dl con web UI; los archivos se borran a las 24 h |
 
 ## Repo Structure
 
@@ -230,4 +230,4 @@ It ships as its own multi-arch image (`ghcr.io/sebasa/criptosuite`, built by the
 
 ## Temp Music (`sebasa-tempmusic`) — Port 7893
 
-Web UI that runs **yt-dlp**, **beatportdl** and **tidal-dl** (`tidaler`) with your own config. Every download lives in its own folder and is deleted automatically **24 h** after it was created (`TTL_HOURS` in `docker-compose.yml`). See [sebasa-tempmusic/README.md](sebasa-tempmusic/README.md) for credentials, Tidal login and how to expose it with a Cloudflare Tunnel.
+Web UI that runs **yt-dlp**, **spotDL** (Spotify), **scdl** (SoundCloud), **Bandcamp** purchases (`bandcampsync`, FLAC via your cookies), **beatportdl** and **tidal-dl** (`tidaler`) with your own config, picking the tool from the link. Every download lives in its own folder and is deleted automatically **24 h** after it was created (`TTL_HOURS` in `docker-compose.yml`). See [sebasa-tempmusic/README.md](sebasa-tempmusic/README.md) for credentials, Tidal login and how to expose it with a Cloudflare Tunnel.
