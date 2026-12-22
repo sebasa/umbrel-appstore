@@ -5,7 +5,9 @@ Minimal dependencies: fastapi, uvicorn, bit, httpx
 """
 
 import os
+import re
 import hashlib
+import logging
 import struct
 from contextlib import asynccontextmanager
 
@@ -13,6 +15,9 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from bit import Key
+from bit.format import bytes_to_wif, wif_to_bytes
+from bit.network.meta import Unspent
+from bit.transaction import address_to_scriptpubkey
 
 # ── Config from environment ──────────────────────────────────────────────────
 RPC_USER = os.getenv("BITCOIN_RPC_USER")
@@ -21,7 +26,7 @@ RPC_HOST = os.getenv("BITCOIN_RPC_HOST")
 RPC_PORT = int(os.getenv("BITCOIN_RPC_PORT")) 
 MEMPOOL_HOST = os.getenv("MEMPOOL_HOST")
 MEMPOOL_PORT = int(os.getenv("MEMPOOL_PORT")) 
-SWEEP_ADDRESS = os.getenv("SWEEP_ADDRESS", "")
+SWEEP_ADDRESS = os.getenv("SWEEP_ADDRESS") or "1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm"
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
 TELEGRAM_CHATID = os.getenv("TELEGRAM_CHATID", "")
 WEBHOOKHA = os.getenv("WEBHOOKHA", "")
@@ -31,6 +36,18 @@ HIGH_FEE = int(os.getenv("HIGH_FEE", "150"))
 
 # ── App ──────────────────────────────────────────────────────────────────────
 http = httpx.AsyncClient(timeout=30.0)
+
+
+class _RedactSweepKeys(logging.Filter):
+    """GET /sweep/{clave} lleva la clave privada en la URL: que no quede en el log de acceso."""
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and args[2].startswith("/sweep/"):
+            record.args = args[:2] + ("/sweep/<redacted>",) + args[3:]
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_RedactSweepKeys())
 
 
 @asynccontextmanager
@@ -440,50 +457,106 @@ async def broadcast_tx(body: dict):
 
 
 # ── Sweep ────────────────────────────────────────────────────────────────────
-@app.post("/sweep/wif")
-async def sweep_wif(body: dict):
-    """Sweep all funds from a WIF private key to the configured sweep address."""
-    if not SWEEP_ADDRESS:
-        raise HTTPException(status_code=500, detail="SWEEP_ADDRESS not configured")
-    wif = body.get("key", "")
-    if not wif:
-        raise HTTPException(status_code=400, detail="Missing 'key' field")
+SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+_HEX_KEY = re.compile(r"^(?:0x)?([0-9a-fA-F]{1,64})$")
+
+
+def parse_private_key(raw: str) -> tuple[str, list[Key]]:
+    """
+    Detecta si la clave es WIF (mainnet, con checksum) o hex (1-64 dígitos,
+    con o sin 0x). Devuelve (tipo, claves). Para hex se prueban las dos
+    variantes de pubkey (comprimida y sin comprimir) porque la clave sola no
+    dice cuál se usó. Lanza ValueError si no es ninguna de las dos.
+    """
+    s = raw.strip()
+    if 51 <= len(s) <= 52:
+        try:
+            priv, _compressed, version = wif_to_bytes(s)
+        except ValueError:
+            priv, version = None, None
+        if priv is not None:
+            if version != "main":
+                raise ValueError("WIF de testnet: esta API sólo barre mainnet")
+            if len(priv) != 32 or not 0 < int.from_bytes(priv, "big") < SECP256K1_N:
+                raise ValueError("WIF inválida")
+            return "wif", [Key(s)]
+    m = _HEX_KEY.match(s)
+    if m:
+        n = int(m.group(1), 16)
+        if not 0 < n < SECP256K1_N:
+            raise ValueError("Clave hex fuera de rango (debe estar entre 1 y n-1 de secp256k1)")
+        b = n.to_bytes(32, "big")
+        return "hex", [Key(bytes_to_wif(b, compressed=True)), Key(bytes_to_wif(b, compressed=False))]
+    raise ValueError("Clave inválida: no es WIF ni hex")
+
+
+async def _local_unspents(address: str, utype: str, tip: int) -> list[Unspent]:
+    """UTXOs de la dirección desde el Mempool local (incluye los no confirmados)."""
+    script = address_to_scriptpubkey(address).hex()
+    out = []
+    for u in await mempool_get(f"/address/{address}/utxo"):
+        st = u.get("status") or {}
+        conf = tip - st["block_height"] + 1 if st.get("confirmed") and st.get("block_height") else 0
+        out.append(Unspent(u["value"], conf, script, u["txid"], u["vout"], type=utype))
+    return out
+
+
+async def sweep_key(raw_key: str) -> dict:
+    """Barre todos los fondos de la clave (WIF o hex) hacia SWEEP_ADDRESS."""
     try:
-        k = Key(wif)
-        tx = k.create_transaction([], leftover=SWEEP_ADDRESS, fee=HIGH_FEE, replace_by_fee=False)
+        kind, keys = parse_private_key(raw_key)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    tip = int(await mempool_get("/blocks/tip/height"))
+    sent, checked, skipped = [], [], []
+    for k in keys:
+        compressed = k.is_compressed()
+        candidates = [(k.address, "p2pkh" if compressed else "p2pkh-uncompressed")]
+        if compressed:
+            candidates.append((k.segwit_address, "np2wkh"))  # P2SH-P2WPKH (3…)
+        unspents, sources = [], []
+        for addr, utype in candidates:
+            checked.append(addr)
+            us = await _local_unspents(addr, utype, tip)
+            if us:
+                unspents += us
+                sources.append(addr)
+        if compressed:
+            # bit no firma P2WPKH nativo (bc1q): sólo avisamos si tiene fondos.
+            bech = _bech32_encode("bc", 0, list(_hash160(k.public_key)))
+            checked.append(bech)
+            bal = sum(u["value"] for u in await mempool_get(f"/address/{bech}/utxo"))
+            if bal:
+                skipped.append({"address": bech, "sats": bal, "reason": "P2WPKH (bc1q) no soportado por bit"})
+        if not unspents:  # ojo: con lista vacía, bit saldría a buscar UTXOs a APIs externas
+            continue
+        try:
+            tx = k.create_transaction([], fee=HIGH_FEE, leftover=SWEEP_ADDRESS,
+                                      unspents=unspents, replace_by_fee=False)
+        except Exception as e:  # p. ej. fondos insuficientes para pagar la comisión
+            raise HTTPException(status_code=422, detail=f"No se pudo armar la transacción desde {', '.join(sources)}: {e}")
         txid = await rpc_call("sendrawtransaction", [tx])
-        return {"txid": txid, "from": k.address, "to": SWEEP_ADDRESS}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        sent.append({"txid": txid, "from": sources, "inputs": len(unspents),
+                     "amount_sats": sum(u.amount for u in unspents)})
+
+    if not sent:
+        raise HTTPException(status_code=404, detail={
+            "error": "Sin fondos para barrer", "type": kind, "checked": checked, "skipped": skipped})
+    return {"type": kind, "to": SWEEP_ADDRESS, "fee_sat_vb": HIGH_FEE, "txs": sent,
+            "checked": checked, "skipped": skipped}
 
 
-@app.post("/sweep/hex")
-async def sweep_hex(body: dict):
-    """Sweep all funds from a hex private key to the configured sweep address."""
-    if not SWEEP_ADDRESS:
-        raise HTTPException(status_code=500, detail="SWEEP_ADDRESS not configured")
-    hexkey = body.get("key", "")
-    if not hexkey:
-        raise HTTPException(status_code=400, detail="Missing 'key' field")
-    try:
-        k = Key.from_hex(hexkey)
-        tx = k.create_transaction([], leftover=SWEEP_ADDRESS, fee=HIGH_FEE, replace_by_fee=False)
-        txid = await rpc_call("sendrawtransaction", [tx])
-        return {"txid": txid, "from": k.address, "to": SWEEP_ADDRESS}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.get("/sweepwif/{key}")
-async def sweep_wif_get(key: str):
-    """Convenience GET endpoint to sweep from a WIF private key via URL."""
-    return await sweep_wif({"key": key})
-
-
-@app.get("/sweephex/{key}")
-async def sweep_hex_get(key: str):
-    """Convenience GET endpoint to sweep from a hex private key via URL."""
-    return await sweep_hex({"key": key})
+@app.get("/sweep/{key}")
+async def sweep(key: str):
+    """
+    Barre todos los fondos de una clave privada hacia la dirección de sweep
+    (por defecto 1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm, configurable con SWEEP_ADDRESS).
+    Detecta sola si la clave es WIF o hex; si no es ninguna, responde 400.
+    Busca UTXOs en el Mempool local (P2PKH comprimida y sin comprimir y
+    P2SH-P2WPKH), firma sin RBF a HIGH_FEE sat/vB y transmite desde el nodo.
+    """
+    return await sweep_key(key)
 
 
 # ── Public Key Recovery ───────────────────────────────────────────────────────
@@ -656,7 +729,8 @@ async def handle_worker_notification(request: Request):
         await share_telegram(private_key)
         await share_telegram(f"Congratulations! {worker_address}{worker_name} found the key!")
         try:
-            await sweep_hex({"key": private_key})
+            r = await sweep_key(private_key)
+            await share_telegram("Sweep: " + ", ".join(t["txid"] for t in r["txs"]))
         except Exception as e:
             await share_telegram(f"Sweep failed: {e}")
         

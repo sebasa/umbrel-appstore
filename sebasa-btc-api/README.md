@@ -42,12 +42,25 @@ Lightweight REST API for your local Bitcoin node + Mempool. Built with FastAPI, 
 | POST   | `/tx/broadcast`   | Broadcast raw tx `{"hex": "..."}`    |
 
 ### Sweep
-| Method | Endpoint       | Description                          |
-|--------|----------------|--------------------------------------|
-| POST   | `/sweep/wif`     | Sweep from WIF key `{"key": "..."}`  |
-| POST   | `/sweep/hex`     | Sweep from hex key `{"key": "..."}`  |
-| GET    | `/sweepwif/{key}`| Sweep from WIF key via URL           |
-| GET    | `/sweephex/{key}`| Sweep from hex key via URL           |
+| Method | Endpoint        | Description                                                        |
+|--------|-----------------|--------------------------------------------------------------------|
+| GET    | `/sweep/{key}`  | Sweep all funds of a WIF **or** hex private key (auto-detected)    |
+
+`{key}` can be a mainnet WIF (`5…`, `K…`, `L…`) or a hex private key (1–64 hex digits, with or without `0x`).
+Anything else returns `400`. Funds go to `SWEEP_ADDRESS` (default `1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm`).
+
+- UTXOs come from the **local Mempool** (never from third-party APIs), including unconfirmed ones.
+- Checked addresses: compressed P2PKH and P2SH-P2WPKH; for hex keys also the uncompressed P2PKH.
+  Native segwit (`bc1q…`) can't be signed by `bit`: if it holds funds, it's listed under `skipped`.
+- Fee: `HIGH_FEE` sat/vB (default 150), RBF disabled. One transaction per key variant with funds.
+- The key is redacted from the access log (`GET /sweep/<redacted>`).
+- `404` if there is nothing to sweep, `422` if the funds can't cover the fee.
+
+```json
+{"type": "wif", "to": "1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm", "fee_sat_vb": 150,
+ "txs": [{"txid": "…", "from": ["1BgGZ9…", "3JvL6Y…"], "inputs": 2, "amount_sats": 220000}],
+ "checked": ["…"], "skipped": []}
+```
 
 ### Worker Notifications
 | Method | Endpoint           | Description                                    |
@@ -95,7 +108,8 @@ Lightweight REST API for your local Bitcoin node + Mempool. Built with FastAPI, 
 | `BITCOIN_RPC_PORT`    | `8332`          | Node RPC port               |
 | `MEMPOOL_HOST`        | `mempool.local`   | Mempool API hostname/IP     |
 | `MEMPOOL_PORT`        | `3006`          | Mempool API port            |
-| `SWEEP_ADDRESS`       | —               | Destination for sweep calls |
+| `SWEEP_ADDRESS`       | `1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm` | Destination for sweep calls |
+| `HIGH_FEE`            | `150`           | Sweep fee rate (sat/vB)     |
 | `TELEGRAM_TOKEN`      | —               | Bot token for notifications |
 | `TELEGRAM_CHATID`     | —               | Chat ID for notifications   |
 | `WEBHOOKHA`           | —               | Webhook URL for key found   |

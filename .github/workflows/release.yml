@@ -62,6 +62,7 @@ jobs:
               sebasa-mempool-watcher) echo "ghcr.io/sebasa/mempool-bitcoin-watcher" ;;
               sebasa-tempmusic) echo "ghcr.io/sebasa/temp-music" ;;
               sebasa-criptosuite) echo "ghcr.io/sebasa/criptosuite" ;;
+              sebasa-btc-api) echo "ghcr.io/sebasa/btc-api" ;;
             esac
           }
 

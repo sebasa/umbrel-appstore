@@ -2,7 +2,7 @@ version: "3.7"
 
 services:
   api:
-    image: python:3.13-slim
+    image: ghcr.io/sebasa/btc-api:latest
     restart: unless-stopped
     ports:
       - "${APP_SEBASA_BTC_API_PORT:-7891}:7891"
@@ -13,17 +13,10 @@ services:
       BITCOIN_RPC_PORT: ${APP_BITCOIN_RPC_PORT:-8332}
       MEMPOOL_HOST: ${MEMPOOL_HOST:-172.17.0.1}
       MEMPOOL_PORT: ${MEMPOOL_PORT:-3006}
-      SWEEP_ADDRESS: ${SWEEP_ADDRESS:-1FoUndiTnDraStWJEh4t9JCnWRMLFN2eY5}
+      SWEEP_ADDRESS: ${SWEEP_ADDRESS:-1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN}
       TELEGRAM_CHATID: ${TELEGRAM_CHATID}
       WEBHOOKHA: ${WEBHOOKHA}
-    volumes:
-      - ${APP_DATA_DIR}/app.py:/app/app.py:ro
-      - ${APP_DATA_DIR}/requirements.txt:/app/requirements.txt:ro
-    working_dir: /app
-    entrypoint: >
-      sh -c "pip install --no-cache-dir -q -r requirements.txt &&
-             uvicorn app:app --host 0.0.0.0 --port 7891"
     networks:
       default:
         ipv4_address: ${APP_SEBASA_BTC_API_IP:-10.21.21.50}

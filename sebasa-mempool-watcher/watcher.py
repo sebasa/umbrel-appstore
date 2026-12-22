@@ -31,6 +31,7 @@ DB_PATH         = os.getenv("DB_PATH", "/data/watcher.db")
 REQUEST_TIMEOUT = int(os.getenv("REQUEST_TIMEOUT", "10"))
 RECONNECT_DELAY = int(os.getenv("RECONNECT_DELAY", "10"))
 WATCHLIST_SYNC  = int(os.getenv("WATCHLIST_SYNC", "60"))
+MAX_RECONNECT_DELAY = int(os.getenv("MAX_RECONNECT_DELAY", "300"))
 
 def get_ws_url() -> str:
     base = MEMPOOL_URL.replace("https://", "wss://").replace("http://", "ws://")
@@ -82,6 +83,9 @@ def init_db():
                 response    TEXT,
                 sent_at     TEXT DEFAULT (datetime('now'))
             );
+            CREATE INDEX IF NOT EXISTS idx_seen_detected ON seen_txs(detected_at);
+            CREATE INDEX IF NOT EXISTS idx_wlog_tx_addr  ON webhook_log(txid, address);
+            CREATE INDEX IF NOT EXISTS idx_wlog_sent     ON webhook_log(sent_at);
         """)
     log.info("Base de datos lista: %s", DB_PATH)
 
@@ -238,8 +242,9 @@ class MempoolWatcher:
         self.ws               = None
         self._lock            = threading.Lock()
         self._sync_timer      = None
+        self.connected_at     = None   # momento del último on_open (para el backoff)
 
-    def _load_and_push(self):
+    def _load_and_push(self, force=False):
         new_wl = load_watchlist()
         with self._lock:
             changed        = set(new_wl.keys()) != set(self.watchlist.keys())
@@ -248,7 +253,9 @@ class MempoolWatcher:
             log.warning("Sin direcciones activas.")
             return
         if self.ws and self.ws.sock and self.ws.sock.connected:
-            if changed:
+            # En cada conexión nueva hay que registrar las direcciones de nuevo:
+            # Mempool olvida el track-addresses al cortarse el WebSocket.
+            if changed or force:
                 log.info("Watchlist actualizada: %d dir(s). Re-registrando…", len(new_wl))
                 self._send_track(list(new_wl.keys()))
 
@@ -260,6 +267,8 @@ class MempoolWatcher:
             log.error("Error enviando track-addresses: %s", e)
 
     def _schedule_sync(self):
+        if self._sync_timer:
+            self._sync_timer.cancel()
         self._sync_timer = threading.Timer(WATCHLIST_SYNC, self._sync_tick)
         self._sync_timer.daemon = True
         self._sync_timer.start()
@@ -269,8 +278,9 @@ class MempoolWatcher:
         self._schedule_sync()
 
     def on_open(self, ws):
+        self.connected_at = time.monotonic()
         log.info("🔗 Conectado al WebSocket: %s", get_ws_url())
-        self._load_and_push()
+        self._load_and_push(force=True)
         self._schedule_sync()
 
     def on_message(self, ws, message):
@@ -294,6 +304,7 @@ class MempoolWatcher:
             self._sync_timer.cancel()
 
     def run(self):
+        self.connected_at = None
         self.ws = websocket.WebSocketApp(
             get_ws_url(),
             on_open    = self.on_open,
@@ -314,16 +325,24 @@ def main():
     log.info("=" * 60)
     init_db()
     watcher = MempoolWatcher()
+    delay = RECONNECT_DELAY
     while True:
         try:
+            # run_forever() no lanza excepción cuando la conexión falla o se
+            # cierra: simplemente retorna. Sin esta espera el bucle reconectaba
+            # miles de veces por segundo (CPU al 100 % y logs gigantes).
             watcher.run()
         except KeyboardInterrupt:
             log.info("Detenido por el usuario")
             break
         except Exception as e:
             log.error("Error inesperado: %s", e)
-            log.info("⏳ Reconectando en %ds…", RECONNECT_DELAY)
-            time.sleep(RECONNECT_DELAY)
+        # Backoff exponencial; vuelve al mínimo si la conexión duró al menos un minuto.
+        if watcher.connected_at and time.monotonic() - watcher.connected_at > 60:
+            delay = RECONNECT_DELAY
+        log.info("⏳ Reconectando en %ds…", delay)
+        time.sleep(delay)
+        delay = min(delay * 2, MAX_RECONNECT_DELAY)
 
 if __name__ == "__main__":
     main()

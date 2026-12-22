@@ -77,7 +77,7 @@ The workflow looks at which `sebasa-*/` folders changed in the push and handles 
 |-----|-------|------------------------|
 | `sebasa-blockparser` | own — `sebasa/blockparser-gui` (Docker Hub) | Builds `linux/amd64` + `linux/arm64`, pushes `<version>` + `latest`, pins it in `docker-compose.yml`, bumps `version` |
 | `sebasa-mempool-watcher` | own — `ghcr.io/sebasa/mempool-bitcoin-watcher` (GHCR) | Same as above |
-| `sebasa-btc-api` | third-party (`python`) | Bumps `version` only |
+| `sebasa-btc-api` | own — `ghcr.io/sebasa/btc-api` (GHCR) | Same as blockparser |
 | `sebasa-criptosuite` | own — `ghcr.io/sebasa/criptosuite` (GHCR) | Same as blockparser |
 | `sebasa-tempmusic` | own — `ghcr.io/sebasa/temp-music` (GHCR) | Same as blockparser |
 
@@ -178,8 +178,7 @@ FastAPI REST API connecting to your local Bitcoin Core and Mempool instances. Al
 - `POST /tx/broadcast` — Broadcast raw tx `{"hex": "..."}`
 
 #### Sweep
-- `POST /sweep/wif` — Sweep from WIF key `{"key": "..."}`
-- `POST /sweep/hex` — Sweep from hex key `{"key": "..."}`
+- `GET /sweep/{key}` — Sweep all funds of a WIF or hex private key (auto-detected; invalid → `400`) to `SWEEP_ADDRESS` (default `1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm`). UTXOs come from the local Mempool; the key is redacted from the access log.
 
 ---
 
