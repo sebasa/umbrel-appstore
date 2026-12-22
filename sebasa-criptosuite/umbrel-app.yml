@@ -5,7 +5,7 @@ name: Cripto Suite Bitcoin
 tagline: Herramientas Bitcoin offline + sweep de claves con broadcast por tu nodo
 icon: https://raw.githubusercontent.com/sebasa/umbrel-appstore/main/sebasa-criptosuite/icon.svg
 category: bitcoin
-version: "1.3.4"
+version: "1.3.5"
 port: 8777
 description: >-
   Suite de herramientas Bitcoin offline: BIP39/HD (iancoleman), WarpWallet (keybase),
