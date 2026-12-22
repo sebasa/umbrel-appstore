@@ -7,7 +7,7 @@ services:
       APP_PORT: 7890
 
   web:
-    image: ghcr.io/sebasa/mempool-bitcoin-watcher:latest
+    image: ghcr.io/sebasa/mempool-bitcoin-watcher:1.2.1@sha256:6fcd8891602be2247b2b81cefc2f99c4a8ddc2ba9077204947de133e1b510cb8
     restart: on-failure
     stop_grace_period: 1m
     volumes:
