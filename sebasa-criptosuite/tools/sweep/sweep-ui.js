@@ -73,6 +73,8 @@
         st.tor_only ? el('span', { class: 'pill ok' }, 'sólo Tor') :
           el('span', { class: 'pill warn' }, 'redes: ' + (nets.join(', ') || '—')),
         pbPill(st.private_broadcast),
+        st.electrs && st.electrs.configured ? el('span', { class: 'pill ' + (st.electrs.ok ? 'ok' : 'warn'), title: st.electrs.error || 'Búsqueda de UTXOs por Electrs' },
+          st.electrs.ok ? 'electrs' : 'electrs: sin respuesta') : null,
         peers ? el('span', { class: 'pill' }, 'peers ' + peers) : null,
         el('span', { class: 'faint mono', style: 'font-size:11px' }, st.version || ''),
       ].filter(Boolean));
@@ -101,14 +103,17 @@
       const p = $('presets');
       p.replaceChildren();
       const label = { 1: 'próx. bloque', 3: '~30 min', 6: '~1 h', 24: '~4 h', 144: '~1 día' };
+      // Por defecto: el doble de la estimación para el próximo bloque.
+      const next = S.fees.estimates['1'] ?? S.fees.estimates['2'];
+      const dbl = next ? Math.round(next * 2 * 100) / 100 : null;
+      if (dbl) p.append(el('button', { class: 'ghost', onclick: () => { $('feerate').value = dbl; invalidate(); } }, `2× próx. bloque · ${dbl}`));
       for (const [t, rate] of Object.entries(S.fees.estimates)) {
         if (!label[t]) continue;
         p.append(el('button', { class: 'ghost', onclick: () => { $('feerate').value = rate; invalidate(); } },
           `${label[t]} · ${rate}`));
       }
       p.append(el('span', { class: 'faint', style: 'font-size:11.5px' }, `mín. mempool ${S.fees.mempoolminfee} sat/vB`));
-      const best = S.fees.estimates['6'] ?? S.fees.estimates['3'];
-      if (best) $('feerate').value = best;
+      if (dbl) $('feerate').value = dbl;
     } catch (e) { /* sin estimaciones: queda el valor manual */ }
   }
 
@@ -168,7 +173,8 @@
     if (st.state === 'running') {
       const pct = st.progress || 0;
       $('scan-prog').firstElementChild.style.width = pct + '%';
-      msg('utxo-msg', 'info', `Escaneando el UTXO set… ${pct.toFixed ? pct.toFixed(1) : pct}%`);
+      msg('utxo-msg', 'info', st.source === 'electrs' ? 'Consultando Electrs…'
+        : (st.fallback ? `Electrs no respondió (${st.fallback}). ` : '') + `Escaneando el UTXO set… ${pct.toFixed ? pct.toFixed(1) : pct}%`);
       pollTimer = setTimeout(poll, 1500);
       return;
     }
@@ -177,9 +183,12 @@
     if (st.state !== 'done') { msg('utxo-msg', 'warn', 'Escaneo cancelado.'); return; }
     setUtxos(st.utxos.map((u) => ({ ...u, address: null })), st.height);
     const tot = S.utxos.reduce((s, u) => s + u.amount, 0n);
-    msg('utxo-msg', S.utxos.length ? 'ok' : 'warn', S.utxos.length
-      ? `${S.utxos.length} UTXO(s) encontrados · ${btc(tot)} · altura ${st.height} · ${st.seconds}s`
-      : 'No se encontraron fondos en estas direcciones.');
+    const via = `vía ${st.source || 'scantxoutset'}` + (st.fallback ? ` (Electrs falló: ${st.fallback})` : '');
+    const unconf = S.utxos.filter((u) => u.unconfirmed).length;
+    msg('utxo-msg', S.utxos.length && !st.fallback ? 'ok' : 'warn', (S.utxos.length
+      ? `${S.utxos.length} UTXO(s) encontrados · ${btc(tot)} · altura ${st.height} · ${st.seconds}s · ${via}` +
+        (unconf ? `\n${unconf} sin confirmar (en mempool): se pueden gastar, pero la transacción depende de que confirmen.` : '')
+      : `No se encontraron fondos en estas direcciones (${via}).`));
   }
   function scanDone() {
     $('btn-scan').disabled = !S.keys.length; $('btn-abort').style.display = 'none';
@@ -219,7 +228,7 @@
     for (const u of S.utxos) {
       const cb = el('input', { type: 'checkbox', checked: u.selected, disabled: !u.match });
       cb.addEventListener('change', () => { u.selected = cb.checked; renderTotals(); invalidate(); });
-      const conf = u.height && u.tip ? u.tip - u.height + 1 : '—';
+      const conf = u.unconfirmed ? 0 : (u.height && u.tip ? u.tip - u.height + 1 : '—');
       t.append(el('tr', {},
         el('td', {}, cb),
         el('td', { class: 'mono', title: u.txid + ':' + u.vout }, u.txid.slice(0, 10) + '…:' + u.vout),

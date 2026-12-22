@@ -131,7 +131,7 @@ details summary{cursor:pointer; color:var(--dim); font-size:12.5px}
       <div class="row">
         <button class="primary" id="btn-scan" disabled>Buscar UTXOs</button>
         <button class="danger" id="btn-abort" style="display:none">Cancelar</button>
-        <span class="faint" style="font-size:12px">Usa <span class="mono">scantxoutset</span> sobre el UTXO set del nodo. En mainnet puede tardar unos minutos.</span>
+        <span class="faint" style="font-size:12px" id="scan-help">Usa Electrs si está disponible (instantáneo, incluye mempool); si no, <span class="mono">scantxoutset</span> sobre el UTXO set del nodo, que en mainnet puede tardar unos minutos.</span>
       </div>
       <div class="progress" id="scan-prog" style="display:none"><i></i></div>
     </div>
@@ -164,7 +164,7 @@ details summary{cursor:pointer; color:var(--dim); font-size:12.5px}
       <div class="presets row grow" id="presets" style="align-self:flex-end"></div>
     </div>
     <div class="row" style="margin-top:14px; gap:26px">
-      <label class="toggle"><input type="checkbox" id="rbf" checked><span class="sw"></span>
+      <label class="toggle"><input type="checkbox" id="rbf"><span class="sw"></span>
         <span>RBF <span class="faint" style="font-size:12px">(BIP125 · permite subir la comisión después)</span></span></label>
       <label class="toggle"><input type="checkbox" id="antisnipe" checked><span class="sw"></span>
         <span>Anti fee-sniping <span class="faint" style="font-size:12px">(nLockTime = altura actual)</span></span></label>

@@ -21,12 +21,16 @@ Herramienta propia (`tools/sweep/`) para generar una transacción de vaciado:
 
 1. **Claves:** WIF comprimidas o sin comprimir. Por cada clave comprimida se revisan P2PKH, P2SH-P2WPKH,
    P2WPKH y P2TR (keypath BIP86); las sin comprimir sólo P2PKH.
-2. **UTXOs:** se buscan en el nodo con `scantxoutset` (en segundo plano, con progreso y cancelación) o se
-   cargan a mano (`txid:vout:sats:dirección`) para usarla sin nodo.
+2. **UTXOs:** se buscan en **Electrs** (`blockchain.scripthash.listunspent`): es instantáneo e incluye
+   salidas sin confirmar del mempool. Si Electrs no responde (por ejemplo, mientras indexa), se usa
+   `scantxoutset` del nodo, en segundo plano, con progreso y cancelación; la herramienta indica cuál se usó.
+   También se pueden cargar a mano (`txid:vout:sats:dirección`) para usarla sin nodo.
 3. **Salidas:** varias direcciones; cada una con monto fijo (BTC o sats) y exactamente una marcada **MAX**,
    que recibe el resto después de la comisión. Se valida dust y red de cada dirección.
-4. **Opciones:** fee rate en sat/vB (con estimaciones del nodo), **RBF** on/off (`nSequence` 0xfffffffd /
-   0xffffffff) y anti fee-sniping (`nLockTime` = altura actual).
+4. **Opciones:** fee rate en sat/vB; por defecto es **el doble de la estimación del nodo para el próximo
+   bloque** (`estimatesmartfee 1`), con botones para las demás estimaciones. **RBF** on/off, apagado por
+   defecto (`nSequence` 0xfffffffd con RBF; 0xfffffffe/0xffffffff sin RBF), y anti fee-sniping
+   (`nLockTime` = altura actual).
 5. **Rawtx:** se firma en el navegador; la comisión se recalcula con el vsize real. Copiar o descargar.
 6. **Broadcast:** `testmempoolaccept` y luego `sendrawtransaction` en el nodo de Umbrel (con **private
    broadcast** si el nodo lo tiene activado), o envío por el proxy Tor de Umbrel a un explorador `.onion`:
@@ -63,7 +67,8 @@ puede responder aunque la opción esté apagada, así que el estado aparece como
 
 Los hosts de los exploradores se pueden cambiar con las variables `ONION_MEMPOOL` y `ONION_BLOCKSTREAM`.
 
-La app ahora depende de **Bitcoin Node** (`dependencies: [bitcoin]`) para recibir las credenciales RPC.
+La app depende de **Bitcoin Node** y **Electrs** (`dependencies: [bitcoin, electrs]`): Umbrel le pasa las
+credenciales RPC del nodo y la dirección de Electrs (`APP_ELECTRS_NODE_IP` / `APP_ELECTRS_NODE_PORT`).
 
 ## Uso local (Docker)
 

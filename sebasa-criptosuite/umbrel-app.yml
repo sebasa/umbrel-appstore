@@ -18,14 +18,16 @@ description: >-
   transmite desde tu nodo de Umbrel (con private broadcast si está activado) o por
   Tor a los exploradores .onion de mempool.space o Blockstream.
 releaseNotes: >-
-  Sweep: nuevo broadcast por Tor a Blockstream (.onion), además de mempool.space.
-  Detecta si tu Bitcoin Node tiene activado private broadcast (privatebroadcast=1,
-  Bitcoin Core 31 o superior, recomendado 32.1) y muestra el estado de la transacción
-  en la cola del nodo.
+  Sweep: búsqueda de UTXOs por Electrs (instantánea y ve el mempool; si no
+  responde se usa scantxoutset), RBF desactivado por defecto y comisión por
+  defecto igual al doble de la estimación para el próximo bloque. Broadcast por
+  Tor también a Blockstream (.onion) y detección de private broadcast del nodo.
+  Ahora requiere la app Electrs.
 developer: sebasa
 website: ""
 dependencies:
   - bitcoin
+  - electrs
 repo: ""
 support: ""
 gallery: []

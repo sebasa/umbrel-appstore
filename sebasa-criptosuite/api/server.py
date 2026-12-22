@@ -16,7 +16,7 @@ Endpoints (todos bajo /api/):
                          private broadcast y exploradores .onion disponibles
   GET  privatebroadcast  ?txid=...  estado en la cola de private broadcast
   GET  fees              estimatesmartfee + mempoolminfee
-  POST scan              {"addresses":[...]}  inicia scantxoutset en segundo plano
+  POST scan              {"addresses":[...]}  busca UTXOs (electrs o scantxoutset) en segundo plano
   GET  scan              estado/progreso/resultado del escaneo
   POST scan/abort        aborta el escaneo
   POST decode            {"hex":...}  decoderawtransaction
@@ -24,6 +24,7 @@ Endpoints (todos bajo /api/):
   POST broadcast         {"hex":..., "method":"node"|"tor:mempool"|"tor:blockstream"}
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -42,6 +43,10 @@ RPC_PORT = int(os.environ.get("BITCOIN_RPC_PORT") or os.environ.get("APP_BITCOIN
 RPC_USER = os.environ.get("BITCOIN_RPC_USER") or os.environ.get("APP_BITCOIN_RPC_USER", "")
 RPC_PASS = os.environ.get("BITCOIN_RPC_PASS") or os.environ.get("APP_BITCOIN_RPC_PASS", "")
 TOR_HOST = os.environ.get("TOR_PROXY_IP", "")
+# Electrs de Umbrel (protocolo Electrum por TCP). Si está, se usa para buscar
+# UTXOs (instantáneo y ve el mempool); si no, se usa scantxoutset.
+ELECTRS_HOST = os.environ.get("ELECTRS_HOST") or os.environ.get("APP_ELECTRS_NODE_IP", "")
+ELECTRS_PORT = int(os.environ.get("ELECTRS_PORT") or os.environ.get("APP_ELECTRS_NODE_PORT") or 50001)
 TOR_PORT = int(os.environ.get("TOR_PROXY_PORT") or 9050)
 LISTEN_PORT = int(os.environ.get("PORT") or 8080)
 STATIC_DIR = os.environ.get("STATIC_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -108,9 +113,93 @@ scan_lock = threading.Lock()
 scan_state = {"state": "idle"}
 
 
-def run_scan(descs):
+# ── Electrs (protocolo Electrum: JSON-RPC por TCP, una línea por mensaje) ───
+class ElectrumError(Exception):
+    pass
+
+
+def electrum_call(requests, timeout=30):
+    """requests: [(method, params), ...] → lista de results en el mismo orden."""
+    if not ELECTRS_HOST:
+        raise ElectrumError("electrs no configurado")
+    try:
+        s = socket.create_connection((ELECTRS_HOST, ELECTRS_PORT), timeout=timeout)
+    except OSError as e:
+        raise ElectrumError(f"No se pudo conectar a electrs ({ELECTRS_HOST}:{ELECTRS_PORT}): {e}")
+    try:
+        msgs = [("server.version", ["criptosuite-sweep", "1.4"])] + list(requests)
+        payload = b"".join(json.dumps({"jsonrpc": "2.0", "id": i, "method": m, "params": p}).encode() + b"\n"
+                           for i, (m, p) in enumerate(msgs))
+        s.sendall(payload)
+        results, buf = {}, b""
+        while len(results) < len(msgs):
+            chunk = s.recv(1 << 16)
+            if not chunk:
+                raise ElectrumError("electrs cerró la conexión")
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                if not line.strip():
+                    continue
+                msg = json.loads(line)
+                if "id" not in msg:  # notificaciones
+                    continue
+                if msg.get("error"):
+                    err = msg["error"]
+                    raise ElectrumError(err.get("message", str(err)) if isinstance(err, dict) else str(err))
+                results[msg["id"]] = msg.get("result")
+    except (OSError, ValueError) as e:
+        raise ElectrumError(f"Error hablando con electrs: {e}")
+    finally:
+        s.close()
+    return [results[i] for i in range(1, len(msgs))]
+
+
+def electrs_status():
+    if not ELECTRS_HOST:
+        return {"configured": False}
+    try:
+        electrum_call([], timeout=4)
+        return {"configured": True, "ok": True}
+    except ElectrumError as e:
+        return {"configured": True, "ok": False, "error": str(e)}
+
+
+def scripthash(spk_hex):
+    return hashlib.sha256(bytes.fromhex(spk_hex)).digest()[::-1].hex()
+
+
+def scan_electrs(scripts):
+    """scripts: {address: scriptPubKey hex} → (utxos, tip)."""
+    items = list(scripts.items())
+    res = electrum_call([("blockchain.scripthash.listunspent", [scripthash(spk)]) for _, spk in items], timeout=120)
+    utxos = []
+    for (addr, spk), unspent in zip(items, res):
+        for u in unspent or []:
+            h = u.get("height") or 0
+            utxos.append({"txid": u["tx_hash"], "vout": u["tx_pos"], "script": spk, "amount": int(u["value"]),
+                          "height": h if h > 0 else None, "unconfirmed": h <= 0, "desc": f"addr({addr})"})
+    return utxos
+
+
+def run_scan(scripts):
     global scan_state
     started = time.time()
+    fallback = None
+    if ELECTRS_HOST:
+        try:
+            utxos = scan_electrs(scripts)
+            tip = rpc("getblockcount")
+            new = {"state": "done", "source": "electrs", "height": tip, "utxos": utxos,
+                   "seconds": round(time.time() - started, 1)}
+            with scan_lock:
+                scan_state = new
+            return
+        except (ElectrumError, RPCError) as e:
+            fallback = str(e)
+            with scan_lock:
+                scan_state = dict(scan_state, source="scantxoutset", fallback=fallback)
+    descs = [f"addr({a})" for a in scripts]
     try:
         res = rpc("scantxoutset", "start", descs, timeout=3600)
         utxos = [
@@ -127,8 +216,10 @@ def run_scan(descs):
             }
             for u in res.get("unspents", [])
         ]
-        new = {"state": "done", "height": res.get("height"), "bestblock": res.get("bestblock"),
-               "utxos": utxos, "seconds": round(time.time() - started, 1)}
+        new = {"state": "done", "source": "scantxoutset", "height": res.get("height"),
+               "bestblock": res.get("bestblock"), "utxos": utxos, "seconds": round(time.time() - started, 1)}
+        if fallback:
+            new["fallback"] = fallback
     except RPCError as e:
         new = {"state": "error", "error": str(e)}
     with scan_lock:
@@ -138,7 +229,7 @@ def run_scan(descs):
 def scan_status():
     with scan_lock:
         st = dict(scan_state)
-    if st["state"] == "running":
+    if st["state"] == "running" and st.get("source") == "scantxoutset":
         try:
             p = rpc("scantxoutset", "status", timeout=10)
             if p:
@@ -160,18 +251,22 @@ def start_scan(addresses):
     with scan_lock:
         if scan_state["state"] == "running":
             raise ValueError("Ya hay un escaneo en curso")
-        scan_state = {"state": "running", "progress": 0, "count": len(addresses), "started": time.time()}
-    # Validamos contra el nodo (red correcta) antes de lanzar el escaneo.
+        scan_state = {"state": "running", "progress": 0, "count": len(addresses), "started": time.time(),
+                      "source": "electrs" if ELECTRS_HOST else "scantxoutset"}
+    # Validamos contra el nodo (red correcta) y obtenemos el scriptPubKey de cada
+    # dirección, que es lo que indexa electrs.
+    scripts = {}
     try:
         for a in addresses:
-            if not rpc("validateaddress", a).get("isvalid"):
+            v = rpc("validateaddress", a)
+            if not v.get("isvalid"):
                 raise ValueError(f"La dirección {a} no es válida para la red del nodo")
+            scripts[a] = v["scriptPubKey"]
     except Exception:
         with scan_lock:
             scan_state = {"state": "idle"}
         raise
-    descs = [f"addr({a})" for a in addresses]
-    threading.Thread(target=run_scan, args=(descs,), daemon=True).start()
+    threading.Thread(target=run_scan, args=(scripts,), daemon=True).start()
     return scan_status()
 
 
@@ -328,6 +423,7 @@ def node_status():
     out["tor_only"] = onion and not clear
     out["explorers"] = explorers_for(out["chain"])
     out["private_broadcast"] = private_broadcast_state(core_version(out["version"]))
+    out["electrs"] = electrs_status()
     return out
 
 
@@ -479,7 +575,8 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     srv = ThreadingHTTPServer(("0.0.0.0", LISTEN_PORT), Handler)
     srv.daemon_threads = True
-    print(f"criptosuite escuchando en :{LISTEN_PORT} — estáticos {os.path.abspath(STATIC_DIR)} — RPC {RPC_HOST}:{RPC_PORT} — Tor {TOR_HOST or 'no'}:{TOR_PORT}", flush=True)
+    print(f"criptosuite escuchando en :{LISTEN_PORT} — estáticos {os.path.abspath(STATIC_DIR)} — RPC {RPC_HOST}:{RPC_PORT}"
+          f" — electrs {ELECTRS_HOST or 'no'}:{ELECTRS_PORT} — Tor {TOR_HOST or 'no'}:{TOR_PORT}", flush=True)
     srv.serve_forever()
 
 
