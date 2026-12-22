@@ -16,13 +16,13 @@ description: >-
   con montos por salida, salida MAX, fee rate y RBF configurables. La firma se hace
   en el navegador; los UTXOs se buscan en tu nodo (scantxoutset) y la rawtx se
   transmite desde tu nodo de Umbrel (con private broadcast si está activado) o por
-  Tor a los exploradores .onion de mempool.space o Blockstream.
+  Tor a los exploradores .onion de mempool.space o Blockstream, o a MARA Slipstream.
 releaseNotes: >-
-  Sweep: búsqueda de UTXOs por Electrs (instantánea y ve el mempool; si no
-  responde se usa scantxoutset), RBF desactivado por defecto y comisión por
-  defecto igual al doble de la estimación para el próximo bloque. Broadcast por
-  Tor también a Blockstream (.onion) y detección de private broadcast del nodo.
-  Ahora requiere la app Electrs.
+  Sweep: nuevo método de broadcast MARA Slipstream (mainnet), por Tor o directo.
+  Consulta el fee rate mínimo que exige Slipstream, lo ofrece como preset y no
+  deja transmitir por debajo. También: búsqueda de UTXOs por Electrs, RBF
+  desactivado por defecto y comisión por defecto igual al doble de la estimación
+  para el próximo bloque.
 developer: sebasa
 website: ""
 dependencies:

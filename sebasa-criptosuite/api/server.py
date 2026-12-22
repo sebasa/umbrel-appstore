@@ -5,7 +5,7 @@ herramienta Sweep bajo /api/.
 
 Sólo librería estándar. Habla con el nodo Bitcoin de Umbrel por RPC y,
 opcionalmente, con exploradores .onion (mempool.space, Blockstream) a través
-del proxy Tor de Umbrel. Detecta si el nodo tiene activado -privatebroadcast
+del proxy Tor de Umbrel, o con MARA Slipstream (HTTPS, por Tor si hay proxy). Detecta si el nodo tiene activado -privatebroadcast
 (Bitcoin Core >= 31; recomendado >= 32.1).
 
 Las claves privadas NUNCA llegan acá: el navegador sólo envía direcciones
@@ -16,12 +16,14 @@ Endpoints (todos bajo /api/):
                          private broadcast y exploradores .onion disponibles
   GET  privatebroadcast  ?txid=...  estado en la cola de private broadcast
   GET  fees              estimatesmartfee + mempoolminfee
+  GET  slipstream        fee rate mínimo que exige MARA Slipstream (sólo mainnet)
   POST scan              {"addresses":[...]}  busca UTXOs (electrs o scantxoutset) en segundo plano
   GET  scan              estado/progreso/resultado del escaneo
   POST scan/abort        aborta el escaneo
   POST decode            {"hex":...}  decoderawtransaction
   POST test              {"hex":...}  testmempoolaccept
-  POST broadcast         {"hex":..., "method":"node"|"tor:mempool"|"tor:blockstream"}
+  POST broadcast         {"hex":..., "method":"node"|"tor:mempool"|"tor:blockstream"|"slipstream",
+                          "tor": true|false}  (tor sólo aplica a slipstream)
 """
 import base64
 import hashlib
@@ -29,6 +31,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -69,6 +72,10 @@ EXPLORERS = {
         "paths": {"main": "/api/tx", "test": "/testnet/api/tx"},
     },
 }
+
+# MARA Slipstream: envío directo al mempool privado del pool de MARA.
+# https://slipstream.mara.com/docs/  — sin .onion, se usa HTTPS (por Tor si hay proxy).
+SLIPSTREAM_HOST = os.environ.get("SLIPSTREAM_HOST") or "slipstream.mara.com"
 
 HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
 ADDR_RE = re.compile(r"^[a-zA-Z0-9]{14,90}$")
@@ -293,16 +300,40 @@ def socks5_connect(host, port, timeout=90):
 
 
 def tor_post(host, path, body):
-    s = socks5_connect(host, 80)
+    return http_exchange(socks5_connect(host, 80), "POST", host, path, body, "text/plain")
+
+
+def https_request(method, host, path, body=None, tor=True, timeout=90):
+    """HTTPS a un host de clearnet; por el proxy Tor de Umbrel si tor=True."""
+    if tor:
+        if not TOR_HOST:
+            raise ValueError("No hay proxy Tor configurado (TOR_PROXY_IP)")
+        raw = socks5_connect(host, 443, timeout=timeout)
+    else:
+        raw = socket.create_connection((host, 443), timeout=timeout)
+    try:
+        s = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+    except Exception:
+        raw.close()
+        raise
+    return http_exchange(s, method, host, path, body, "application/json")
+
+
+def http_exchange(s, method, host, path, body, ctype):
+    body = body or b""
     try:
         req = (
-            f"POST {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: criptosuite-sweep\r\n"
-            f"Content-Type: text/plain\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+            f"{method} {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: criptosuite-sweep\r\nAccept: */*\r\n"
+            + (f"Content-Type: {ctype}\r\n" if method == "POST" else "")
+            + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
         ).encode() + body
         s.sendall(req)
         chunks = []
         while True:
-            c = s.recv(65536)
+            try:
+                c = s.recv(65536)
+            except (ssl.SSLEOFError, ssl.SSLZeroReturnError):
+                break  # servidor que corta TLS sin close_notify
             if not c:
                 break
             chunks.append(c)
@@ -314,7 +345,7 @@ def tor_post(host, path, body):
     try:
         code = int(status_line.split()[1])
     except Exception:
-        raise OSError("Respuesta HTTP inválida del explorador: " + status_line)
+        raise OSError(f"Respuesta HTTP inválida de {host}: " + status_line)
     if b"transfer-encoding: chunked" in head.lower():
         payload = dechunk(payload)
     return code, payload.decode(errors="replace").strip()
@@ -438,13 +469,61 @@ def fees():
             "minrelaytxfee": round(mp.get("minrelaytxfee", 0) * 1e5, 2)}
 
 
+# ── MARA Slipstream ─────────────────────────────────────────────────────────
+def slipstream_json(method, path, obj=None, tor=True):
+    body = json.dumps(obj).encode() if obj is not None else None
+    code, text = https_request(method, SLIPSTREAM_HOST, path, body, tor=tor)
+    try:
+        data = json.loads(text)
+    except ValueError:
+        hint = (" — probablemente Cloudflare bloqueó la salida de Tor; reintentá o destildá «por Tor»"
+                if tor and code in (403, 429, 503) else "")
+        raise OSError(f"Slipstream respondió HTTP {code} sin JSON{hint}: {text[:120]}")
+    return code, data
+
+
+def slipstream_min_fee(tor=True):
+    """Fee rate mínimo (sat/vB): el mayor entre 2× la tasa prioritaria del mempool y 2 sat/vB."""
+    code, d = slipstream_json("GET", "/api/block-info", tor=tor)
+    if code != 200 or not isinstance(d.get("submit_fee_rate"), (int, float)):
+        raise OSError(f"Slipstream respondió HTTP {code}: {str(d)[:200]}")
+    return float(d["submit_fee_rate"])
+
+
+def slipstream_info(tor):
+    chain = rpc("getblockchaininfo")["chain"]
+    if chain != "main":
+        return {"available": False, "reason": f"Slipstream sólo funciona en mainnet (tu nodo está en {chain})"}
+    return {"available": True, "min_fee_rate": slipstream_min_fee(tor), "tor": tor, "host": SLIPSTREAM_HOST}
+
+
+def slipstream_broadcast(h, tor):
+    if rpc("getblockchaininfo")["chain"] != "main":
+        raise ValueError("Slipstream sólo funciona en mainnet")
+    test = rpc("testmempoolaccept", [h], MAX_FEE_RATE)[0]
+    if not test.get("allowed"):
+        raise ValueError("El nodo rechaza la transacción: " + str(test.get("reject-reason")))
+    rate = test["fees"]["base"] * 1e8 / test["vsize"]
+    need = slipstream_min_fee(tor)
+    if rate + 1e-9 < need:
+        raise ValueError(f"Fee rate {rate:.2f} sat/vB por debajo del mínimo de Slipstream ({need:g} sat/vB). "
+                         "Subí la comisión y volvé a construir la transacción.")
+    code, d = slipstream_json("POST", "/api/transactions", {"tx_hex": h}, tor=tor)
+    if code != 200 or d.get("status") != "success":
+        raise ValueError(f"Slipstream rechazó la transacción (HTTP {code}): {d.get('message') or d.get('error') or d}")
+    return {"txid": d.get("message") or test.get("txid"), "via": "slipstream", "tor": tor,
+            "fee_rate": round(rate, 2), "min_fee_rate": need}
+
+
 def check_hex(h):
     if not isinstance(h, str) or not h or len(h) > MAX_TX_HEX or len(h) % 2 or not HEX_RE.match(h):
         raise ValueError("rawtx hex inválida")
     return h.lower()
 
 
-def broadcast(h, method):
+def broadcast(h, method, tor=True):
+    if method == "slipstream":
+        return slipstream_broadcast(h, bool(tor))
     if method == "node":
         txid = rpc("sendrawtransaction", h, MAX_FEE_RATE)
         version = core_version(rpc("getnetworkinfo").get("subversion"))
@@ -541,6 +620,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.handle_errors(fees)
         elif r == "/scan":
             self.handle_errors(scan_status)
+        elif r == "/slipstream":
+            q = urllib.parse.parse_qs(self.path.partition("?")[2])
+            self.handle_errors(lambda: slipstream_info((q.get("tor") or ["1"])[0] != "0"))
         elif r == "/privatebroadcast":
             q = urllib.parse.parse_qs(self.path.partition("?")[2])
             self.handle_errors(lambda: private_broadcast_lookup((q.get("txid") or [""])[0]))
@@ -558,7 +640,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/scan/abort": lambda b: {"aborted": rpc("scantxoutset", "abort")},
             "/decode": lambda b: rpc("decoderawtransaction", check_hex(b.get("hex"))),
             "/test": lambda b: rpc("testmempoolaccept", [check_hex(b.get("hex"))], MAX_FEE_RATE)[0],
-            "/broadcast": lambda b: broadcast(check_hex(b.get("hex")), b.get("method", "node")),
+            "/broadcast": lambda b: broadcast(check_hex(b.get("hex")), b.get("method", "node"), b.get("tor", True)),
         }
 
         def run():

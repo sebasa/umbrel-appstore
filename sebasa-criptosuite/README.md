@@ -34,7 +34,8 @@ Herramienta propia (`tools/sweep/`) para generar una transacción de vaciado:
 5. **Rawtx:** se firma en el navegador; la comisión se recalcula con el vsize real. Copiar o descargar.
 6. **Broadcast:** `testmempoolaccept` y luego `sendrawtransaction` en el nodo de Umbrel (con **private
    broadcast** si el nodo lo tiene activado), o envío por el proxy Tor de Umbrel a un explorador `.onion`:
-   mempool.space (mainnet, testnet4, signet, testnet3) o Blockstream (mainnet, testnet3).
+   mempool.space (mainnet, testnet4, signet, testnet3) o Blockstream (mainnet, testnet3), o envío a
+   **MARA Slipstream** (sólo mainnet, ver abajo).
 
 Las claves privadas nunca salen del navegador: al backend (`api/server.py`) sólo le llegan direcciones y la
 transacción firmada. El backend sólo expone un puñado de métodos RPC, exige `Content-Type: application/json`
@@ -44,6 +45,19 @@ transacción firmada. El backend sólo expone un puñado de métodos RPC, exige 
 Sobre Tor: con **Nodo Umbrel** la transacción se propaga por las redes que tenga habilitadas el nodo. La
 herramienta avisa si el nodo tiene alcance por IPv4/IPv6; para salir sólo por Tor, activá private broadcast,
 configurá el nodo de Umbrel con conexiones salientes sólo por Tor o usá la opción **Tor → .onion**.
+
+### MARA Slipstream
+
+[Slipstream](https://slipstream.mara.com/docs/) recibe la transacción directo en el mempool privado del pool
+de MARA (`POST /api/transactions`). No tiene `.onion`: el backend la envía por HTTPS a través del proxy Tor
+de Umbrel (o directo, si destildás **por Tor**; en ese caso MARA ve la IP pública del Umbrel). Como está
+detrás de Cloudflare, a veces bloquea salidas de Tor: si pasa, el error lo dice y podés reintentar.
+
+Slipstream exige un **fee rate mínimo**: el mayor entre 2× la tasa prioritaria del mempool y 2 sat/vB
+(`submit_fee_rate` de `GET /api/block-info`). La herramienta lo consulta, agrega el botón
+**mín. Slipstream** a los presets, avisa al construir si quedaste por debajo, y el backend lo vuelve a
+verificar (con el vsize y la comisión que reporta `testmempoolaccept`) antes de enviar. MARA no garantiza
+propagarla a la red pública: puede confirmarse recién cuando MARA mine un bloque.
 
 ### Private broadcast (Bitcoin Core ≥ 31, recomendado ≥ 32.1)
 

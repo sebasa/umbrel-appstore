@@ -8,6 +8,7 @@
   const S = {
     status: null,     // /api/status
     fees: null,       // /api/fees
+    ss: null,         // /api/slipstream ({available, min_fee_rate} o {error})
     keys: [],         // claves derivadas
     utxos: [],        // UTXOs asociados (con .selected)
     built: null,      // resultado de buildSweep
@@ -84,6 +85,8 @@
       else if (pb === 'unknown') msg('node-msg', 'warn', 'Tu Bitcoin Core (31.x) no permite confirmar si private broadcast está activo, y la 32.1 corrige una posible fuga de IP en esa función. Conviene actualizar el nodo a 32.1 o superior.');
       else if (!st.tor_only && pb !== 'on') msg('node-msg', 'warn', 'Tu nodo tiene alcance por clearnet (' + nets.filter((n) => n === 'ipv4' || n === 'ipv6').join(', ') + '). Una transmisión por "Nodo Umbrel" podría salir también por IPv4/IPv6. Para evitarlo, activá private broadcast en el nodo, usá "Tor → .onion" o configurá el nodo sólo con Tor.');
       renderTorOptions(st);
+      if (!st.tor_proxy) { $('ss-tor').checked = false; $('ss-tor').disabled = true; }
+      loadSlipstream();
       $('btn-scan').disabled = !S.keys.length;
       loadFees();
     } catch (e) {
@@ -96,6 +99,36 @@
     updateMethodInfo();
     updateOptsInfo();
   }
+
+  // Fee mínimo de MARA Slipstream (lo consulta el backend, por Tor si está tildado).
+  async function loadSlipstream() {
+    const tor = $('ss-tor').checked;
+    S.ss = null;
+    ssPreset();
+    if (S.status && S.status.chain !== 'main') {
+      S.ss = { available: false, reason: 'Slipstream sólo funciona en mainnet' };
+    } else {
+      try { S.ss = await api('slipstream?tor=' + (tor ? 1 : 0)); }
+      catch (e) { S.ss = { available: false, error: e.message }; }
+    }
+    if (tor !== $('ss-tor').checked) return; // cambió mientras consultaba
+    const ok = S.ss.available;
+    $('ss-radio').disabled = !ok && !S.ss.error;  // con error de red se puede reintentar
+    $('ss-label').className = ok ? '' : 'faint';
+    $('ss-label').title = ok ? `Fee mínimo actual: ${S.ss.min_fee_rate} sat/vB` : (S.ss.reason || S.ss.error || '');
+    ssPreset();
+    updateMethodInfo();
+  }
+  // Botón "mín. Slipstream" en los presets de fee (loadFees los redibuja, por eso se re-agrega).
+  function ssPreset() {
+    const old = $('ss-preset');
+    if (old) old.remove();
+    const min = ssMin();
+    if (min == null) return;
+    $('presets').prepend(el('button', { class: 'ghost', id: 'ss-preset', title: 'Fee mínimo que exige MARA Slipstream',
+      onclick: () => { $('feerate').value = min; invalidate(); } }, `mín. Slipstream · ${min}`));
+  }
+  const ssMin = () => (S.ss && S.ss.available ? S.ss.min_fee_rate : null);
 
   async function loadFees() {
     try {
@@ -114,6 +147,7 @@
       }
       p.append(el('span', { class: 'faint', style: 'font-size:11.5px' }, `mín. mempool ${S.fees.mempoolminfee} sat/vB`));
       if (dbl) $('feerate').value = dbl;
+      ssPreset();
     } catch (e) { /* sin estimaciones: queda el valor manual */ }
   }
 
@@ -312,10 +346,12 @@
       const warns = [];
       if (r.fee * 20n > r.total) warns.push(`La comisión es ${(Number(r.fee * 10000n / r.total) / 100).toFixed(2)}% del total vaciado.`);
       if (S.fees && r.feeRate < S.fees.mempoolminfee) warns.push(`El fee rate está por debajo del mínimo del mempool del nodo (${S.fees.mempoolminfee} sat/vB): no se va a aceptar.`);
+      if (method() === 'slipstream' && ssMin() != null && r.feeRate < ssMin()) warns.push(`El fee rate está por debajo del mínimo de MARA Slipstream (${ssMin()} sat/vB): Slipstream la va a rechazar. Subilo o elegí otro método.`);
       if (utxos.some((u) => u.coinbase && u.height && u.tip && u.tip - u.height + 1 < 100)) warns.push('Incluye una salida coinbase con menos de 100 confirmaciones: no se puede gastar todavía.');
       msg('build-msg', warns.length ? 'warn' : 'ok', warns.length ? warns.join('\n') : 'Transacción firmada. Revisá los montos antes de transmitir.');
       $('btn-test').disabled = !S.status; $('btn-broadcast').disabled = !S.status;
     } catch (e) { msg('build-msg', 'err', e.message); }
+    updateMethodInfo();
   }
   function renderBuilt(r) {
     $('build-out').style.display = '';
@@ -378,7 +414,15 @@
     const st = S.status, m = method(), pb = st && st.private_broadcast ? st.private_broadcast.state : null;
     $('pb-tag').replaceChildren(pb === 'on' ? el('span', { class: 'pill ok' }, 'privado') : '');
     const x = explorer(m);
-    if (x) {
+    if (m === 'slipstream') {
+      const ss = S.ss || {};
+      const via = $('ss-tor').checked ? 'por el proxy Tor de Umbrel' : 'directo (MARA ve la IP pública del Umbrel)';
+      $('method-info').textContent = ss.available
+        ? `Valida en tu nodo y la envía por HTTPS ${via} al mempool privado de MARA. Fee mínimo actual: ${ss.min_fee_rate} sat/vB` +
+          (S.built && S.built.feeRate < ss.min_fee_rate ? ` — tu transacción tiene ${S.built.feeRate.toFixed(2)}: reconstruila con más comisión.` : '.') +
+          ' Puede confirmarse recién cuando MARA mine un bloque.'
+        : ss.error ? `No se pudo consultar Slipstream ${via}: ${ss.error}` : (ss.reason || 'Consultando Slipstream…');
+    } else if (x) {
       $('method-info').textContent = `Valida en tu nodo y envía por el proxy Tor de Umbrel a ${x.name} (${x.host.slice(0, 16)}….onion).`;
     } else if (pb === 'on') {
       $('method-info').textContent = 'Private broadcast activo: el nodo la envía a unos pocos peers al azar por conexiones Tor/I2P efímeras, separadas de sus conexiones habituales.';
@@ -403,15 +447,26 @@
     const r = S.built;
     if (!r) return;
     const lines = r.outputs.map((o) => `  ${C.fmtBTC(o.amount)} BTC → ${o.address}${o.max ? ' (MAX)' : ''}`).join('\n');
-    const x = explorer(method());
-    const how = x ? `por Tor a ${x.name} (.onion)` : 'desde tu nodo Umbrel' +
+    const m = method(), x = explorer(m), ssTor = $('ss-tor').checked;
+    if (m === 'slipstream') {
+      if (ssMin() == null) await loadSlipstream();
+      if (ssMin() != null && r.feeRate < ssMin()) {
+        msg('bcast-msg', 'err', `El fee rate (${r.feeRate.toFixed(2)} sat/vB) está por debajo del mínimo de Slipstream (${ssMin()} sat/vB). Subilo en el paso 4 y volvé a construir.`);
+        return;
+      }
+    }
+    const how = m === 'slipstream' ? `a MARA Slipstream ${ssTor ? 'por Tor' : 'directo (con la IP del Umbrel)'}`
+      : x ? `por Tor a ${x.name} (.onion)` : 'desde tu nodo Umbrel' +
       (S.status && S.status.private_broadcast && S.status.private_broadcast.state === 'on' ? ' con private broadcast' : '');
     if (!confirm(`¿Transmitir ${how}?\n\nRed: ${chain()}\n${lines}\n  Comisión: ${C.fmtBTC(r.fee)} BTC (${r.feeRate.toFixed(2)} sat/vB)\n  RBF: ${r.rbf ? 'sí' : 'no'}\n\nEsta acción no se puede deshacer.`)) return;
     $('btn-broadcast').disabled = true;
-    msg('bcast-msg', 'info', x ? 'Transmitiendo por Tor (puede tardar hasta un minuto)…' : 'Transmitiendo…');
+    msg('bcast-msg', 'info', x || (m === 'slipstream' && ssTor) ? 'Transmitiendo por Tor (puede tardar hasta un minuto)…' : 'Transmitiendo…');
     try {
-      const res = await api('broadcast', { hex: r.hex, method: method() });
-      if (res.via === 'tor') {
+      const res = await api('broadcast', { hex: r.hex, method: m, tor: ssTor });
+      if (res.via === 'slipstream') {
+        msg('bcast-msg', 'ok', `✓ Aceptada por MARA Slipstream${res.tor ? ' (enviada por Tor)' : ''} · ${res.fee_rate} sat/vB (mín. ${res.min_fee_rate}).
+txid ${res.txid}`);
+      } else if (res.via === 'tor') {
         msg('bcast-msg', 'ok', `✓ Transmitida por Tor vía ${res.explorer}.\ntxid ${res.txid}`);
       } else if (res.private_broadcast === 'on') {
         msg('bcast-msg', 'ok', `✓ Entregada al nodo con private broadcast.\ntxid ${res.txid}`);
@@ -454,7 +509,12 @@
   $('btn-download').addEventListener('click', download);
   $('btn-test').addEventListener('click', test);
   $('btn-broadcast').addEventListener('click', broadcast);
-  document.querySelectorAll('[name=bmethod]').forEach((r) => r.addEventListener('change', updateMethodInfo));
+  document.querySelectorAll('[name=bmethod]').forEach((r) => r.addEventListener('change', () => {
+    updateMethodInfo();
+    if (method() === 'slipstream' && S.ss && S.ss.error) loadSlipstream();
+    if (S.built) build();  // re-evaluar avisos de fee mínimo
+  }));
+  $('ss-tor').addEventListener('change', loadSlipstream);
 
   addOut(true);
   loadStatus();
