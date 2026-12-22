@@ -16,7 +16,9 @@ description: >-
 
   La app tiene su propio login, por eso Umbrel no pide el suyo: se puede exponer con un túnel de Cloudflare sin que choque con el login de Umbrel.
 releaseNotes: >-
-  Nuevos descargadores: spotDL para Spotify (busca el tema en YouTube Music, Opus sin recodificar), scdl para SoundCloud (archivo original o FLAC cuando existe, token Go+ opcional) y Bandcamp (tus compras en FLAC u otro formato vía cookies; lo demás con yt-dlp). Se configuran en Ajustes.
+  Interfaz nueva: minimalista, en modo oscuro con acentos neón y logo nuevo.
+  Las playlists y álbumes se bajan en un solo ZIP (con el nombre del álbum) y
+  tienen un desplegable para bajar tema por tema.
 developer: Sebasa
 website: https://github.com/sebasa/umbrel-appstore
 dependencies: []

@@ -404,14 +404,30 @@ def recover_interrupted():
 
 # ---------- acceso (pensado para exponerla con un túnel de Cloudflare) ----------
 LOGIN_HTML = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Temp Music</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1115;color:#e8eaf0;font:15px system-ui,sans-serif}
-form{background:#181b22;border:1px solid #2a2f3a;border-radius:12px;padding:24px;width:min(340px,92vw)}
-h1{font-size:18px;margin:0 0 14px}input,button{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:8px;border:1px solid #2a2f3a;background:#0f1115;color:inherit}
-button{margin-top:10px;background:#6c8cff;border:0;color:#fff;cursor:pointer}.e{color:#ff6b6b;font-size:13px;margin-top:8px;min-height:16px}</style></head>
-<body><form method="post" action="/login"><h1>🎵 Temp Music</h1>
-<input type="password" name="password" placeholder="Contraseña" autofocus required>
-<button>Entrar</button><div class="e">__ERR__</div></form></body></html>"""
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>tempmusic</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;color:#e9e9f2;
+font:15px "Google Sans",Roboto,system-ui,sans-serif;background:radial-gradient(800px 500px at 15% -10%,#00f0ff14,transparent 60%),
+radial-gradient(800px 500px at 95% 0%,#ff2bd612,transparent 60%),#08080d}
+form{width:min(360px,92vw);display:flex;flex-direction:column;align-items:center}
+.b{display:flex;align-items:center;gap:10px;margin-bottom:28px}.b svg{width:58px;height:58px;overflow:visible}
+.w{font-size:42px;font-weight:500;letter-spacing:-1.5px}.w b{font-weight:500;background:linear-gradient(90deg,#00f0ff,#7a5cff 55%,#ff2bd6);
+-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px #ff2bd666)}
+.f{width:100%;display:flex;gap:6px;background:#121219;border:1px solid #262633;border-radius:28px;padding:6px 6px 6px 20px}
+.f:focus-within{border-color:transparent;box-shadow:0 0 0 1.5px #00f0ff,0 0 18px #00f0ff55,0 0 40px #ff2bd633}
+input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:inherit;font:inherit;font-size:16px}
+button{width:44px;height:44px;border-radius:50%;border:0;cursor:pointer;color:#08080d;font-size:20px;
+background:linear-gradient(90deg,#00f0ff,#7a5cff 55%,#ff2bd6);box-shadow:0 0 14px #00f0ff66}
+.e{color:#ff5c7a;font-size:13px;margin-top:12px;min-height:18px}</style></head>
+<body><form method="post" action="/login">
+<div class="b"><svg viewBox="0 0 120 120"><defs><linearGradient id="n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00f0ff"/>
+<stop offset=".55" stop-color="#7a5cff"/><stop offset="1" stop-color="#ff2bd6"/></linearGradient><filter id="g" x="-40%" y="-40%" width="180%" height="180%">
+<feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<g filter="url(#g)" transform="translate(60 60)"><circle r="46" fill="none" stroke="url(#n)" stroke-width="7" stroke-linecap="round" stroke-dasharray="247 42" transform="rotate(-62)"/>
+<circle cy="-46" r="4.2" fill="#00f0ff"/><g fill="url(#n)"><rect x="-30" y="-10" width="8" height="20" rx="4"/><rect x="-17" y="-23" width="8" height="46" rx="4"/>
+<rect x="-4" y="-16" width="8" height="32" rx="4"/><rect x="9" y="-28" width="8" height="56" rx="4"/><rect x="22" y="-8" width="8" height="16" rx="4"/></g></g></svg>
+<div class="w">temp<b>music</b></div></div>
+<div class="f"><input type="password" name="password" placeholder="Contraseña" autofocus required><button title="Entrar">&#8594;</button></div>
+<div class="e">__ERR__</div></form></body></html>"""
 
 _fails = {}  # ip -> (cantidad, desbloqueo)
 
@@ -553,7 +569,15 @@ def get_zip(job_id):
         resp.call_on_close(lambda: os.path.exists(tmp.name) and os.unlink(tmp.name))
         return resp
 
-    return send_file(tmp.name, as_attachment=True, download_name=f"musica-{job_id}.zip")
+    return send_file(tmp.name, as_attachment=True, download_name=zip_name(files, job_id))
+
+
+def zip_name(files, job_id):
+    """Nombre del .zip: la carpeta de la playlist/álbum si todos los archivos están en una sola."""
+    tops = {f["path"].split("/", 1)[0] for f in files}
+    name = tops.pop() if len(tops) == 1 and "/" in files[0]["path"] else ""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", name).strip(" .")[:120]
+    return f"{name or 'tempmusic-' + job_id}.zip"
 
 
 # ---------- configuración ----------

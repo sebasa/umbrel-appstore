@@ -3,143 +3,333 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Temp Music</title>
+<meta name="color-scheme" content="dark">
+<title>tempmusic</title>
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --txt:#e8eaf0; --mut:#8b93a5; --acc:#6c8cff; --ok:#3ecf8e; --err:#ff6b6b; --run:#f5b942; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 system-ui,sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
-  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; gap:8px; }
-  h1 { font-size:20px; margin:0; }
-  .sub { color:var(--mut); font-size:13px; }
-  button, select, textarea, input { font:inherit; color:inherit; }
-  button { background:var(--acc); border:0; color:#fff; padding:8px 14px; border-radius:8px; cursor:pointer; }
-  button.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
-  button.small { padding:4px 10px; font-size:13px; }
-  button:disabled { opacity:.5; cursor:default; }
-  textarea, select, input[type=text] { width:100%; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px; }
-  textarea { resize:vertical; }
-  .row { display:flex; gap:8px; margin-top:8px; align-items:center; }
-  .row select { width:auto; }
+  :root {
+    --bg:#08080d; --surf:#121219; --surf2:#1a1a24; --line:#262633; --txt:#e9e9f2; --mut:#8a8aa3;
+    --cy:#00f0ff; --vi:#7a5cff; --mg:#ff2bd6; --ok:#3dffa8; --err:#ff5c7a; --run:#ffc94d;
+    --neon:linear-gradient(90deg,var(--cy),var(--vi) 55%,var(--mg));
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body {
+    margin:0; color:var(--txt); font:15px/1.5 "Google Sans","Product Sans",Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;
+    background:
+      radial-gradient(900px 500px at 15% -10%, #00f0ff14, transparent 60%),
+      radial-gradient(900px 600px at 95% 0%, #ff2bd612, transparent 60%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  button,select,textarea,input { font:inherit; color:inherit; }
+  a { color:inherit; }
+
+  /* ── barra superior ── */
+  .top { display:flex; justify-content:flex-end; gap:4px; padding:14px 18px; }
+  .icon-btn { background:transparent; border:0; width:40px; height:40px; border-radius:50%; display:grid; place-items:center;
+    color:var(--mut); cursor:pointer; transition:.15s; }
+  .icon-btn:hover { background:#ffffff10; color:var(--txt); }
+  .icon-btn svg { width:22px; height:22px; }
+  .icon-btn:focus-visible, .chip:focus-visible, .go:focus-visible, .btn:focus-visible { outline:0; box-shadow:0 0 0 2px var(--cy), 0 0 12px #00f0ff66; }
+  .icon-btn:disabled { opacity:.35; cursor:default; background:transparent; }
+
+  /* ── hero estilo buscador ── */
+  main { max-width:720px; margin:0 auto; padding:0 18px 80px; }
+  .hero { display:flex; flex-direction:column; align-items:center; padding-top:9vh; transition:padding .35s ease; }
+  body.has-jobs .hero { padding-top:2vh; }
+  .brand { display:flex; align-items:center; gap:14px; user-select:none; }
+  .brand svg { width:78px; height:78px; overflow:visible; }
+  .word { font-size:58px; font-weight:500; letter-spacing:-2px; line-height:1; }
+  .word b { font-weight:500; background:var(--neon); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 10px #ff2bd666) drop-shadow(0 0 22px #00f0ff33); }
+  body.has-jobs .brand svg { width:56px; height:56px; } body.has-jobs .word { font-size:42px; }
+  .brand svg, .word { transition:all .35s ease; }
+  .eq rect { transform-box:fill-box; transform-origin:center; }
+  body.busy .eq rect { animation:eq 0.9s ease-in-out infinite alternate; }
+  body.busy .eq rect:nth-child(2) { animation-delay:-.3s } body.busy .eq rect:nth-child(3) { animation-delay:-.6s }
+  body.busy .eq rect:nth-child(4) { animation-delay:-.15s } body.busy .eq rect:nth-child(5) { animation-delay:-.45s }
+  @keyframes eq { from { transform:scaleY(1) } to { transform:scaleY(.35) } }
+
+  .search { position:relative; width:100%; margin-top:30px; }
+  .bar { display:flex; align-items:flex-start; gap:6px; background:var(--surf); border:1px solid var(--line); border-radius:28px;
+    padding:6px 6px 6px 20px; transition:border-color .2s, box-shadow .2s; }
+  .bar:hover { border-color:#34344a; box-shadow:0 2px 14px #0008; }
+  .bar:focus-within { border-color:transparent; box-shadow:0 0 0 1.5px var(--cy), 0 0 18px #00f0ff55, 0 0 42px #ff2bd633; }
+  .bar textarea { flex:1; background:transparent; border:0; outline:0; resize:none; padding:9px 0; min-height:42px; max-height:160px;
+    line-height:24px; font-size:16px; }
+  .bar textarea::placeholder { color:var(--mut); }
+  .go { flex:none; width:44px; height:44px; border-radius:50%; border:0; cursor:pointer; display:grid; place-items:center; color:#08080d;
+    background:var(--neon); box-shadow:0 0 14px #00f0ff66, 0 0 26px #ff2bd644; transition:transform .15s, box-shadow .15s; }
+  .go:hover { transform:scale(1.06); box-shadow:0 0 18px #00f0ffaa, 0 0 36px #ff2bd677; }
+  .go:disabled { opacity:.5; transform:none; cursor:default; }
+  .go svg { width:22px; height:22px; }
+
+  .chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:16px; }
+  .chip { border:1px solid var(--line); background:transparent; color:var(--mut); border-radius:99px; padding:5px 13px; font-size:13px;
+    cursor:pointer; transition:.15s; }
+  .chip:hover { color:var(--txt); border-color:#3a3a52; }
+  .chip.on { color:var(--txt); border-color:var(--cy); box-shadow:0 0 10px #00f0ff44, inset 0 0 10px #00f0ff1a; }
+  .hint { color:var(--mut); font-size:12.5px; margin-top:14px; min-height:19px; text-align:center; }
+  .hint.err { color:var(--err); }
+
+  /* ── descargas ── */
+  #jobs { margin-top:34px; display:flex; flex-direction:column; gap:12px; }
+  .job { background:var(--surf); border:1px solid var(--line); border-radius:18px; padding:14px 16px; position:relative; overflow:hidden; }
+  .job.running, .job.queued { border-color:#2d2d40; }
+  .job.done { box-shadow:inset 3px 0 0 var(--ok); }
+  .job.error { box-shadow:inset 3px 0 0 var(--err); }
+  .job-head { display:flex; align-items:center; gap:12px; }
+  .cover { flex:none; width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--surf2); color:var(--cy); }
+  .cover svg { width:22px; height:22px; }
+  .job.done .cover { color:var(--ok); } .job.error .cover { color:var(--err); }
+  .info { flex:1; min-width:0; }
+  .title { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { color:var(--mut); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align:1px; background:currentColor; }
+  .s-running,.s-queued { color:var(--run); } .s-done { color:var(--ok); } .s-error { color:var(--err); }
+  .s-running .dot { animation:pulse 1.2s ease-in-out infinite; box-shadow:0 0 8px currentColor; }
+  @keyframes pulse { 50% { opacity:.3 } }
+
+  .actions { display:flex; align-items:center; gap:2px; flex:none; }
+  .actions .icon-btn { width:36px; height:36px; }
+  .actions .icon-btn svg { width:19px; height:19px; }
+  .dl { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:#08080d; font-weight:500; font-size:14px;
+    padding:9px 16px; border-radius:99px; background:var(--neon); box-shadow:0 0 12px #00f0ff55, 0 0 24px #ff2bd633;
+    white-space:nowrap; transition:box-shadow .15s, transform .15s; }
+  .dl:hover { box-shadow:0 0 16px #00f0ffaa, 0 0 32px #ff2bd666; transform:translateY(-1px); }
+  .dl svg { width:17px; height:17px; }
+
+  .progress { position:absolute; left:0; right:0; bottom:0; height:2px; overflow:hidden; }
+  .progress::before { content:""; position:absolute; inset:0; width:40%; background:var(--neon); box-shadow:0 0 10px var(--cy);
+    animation:slide 1.4s ease-in-out infinite; }
+  @keyframes slide { from { transform:translateX(-100%) } to { transform:translateX(250%) } }
+
+  .err-text { color:var(--err); font-size:13px; margin-top:10px; }
+  details.tracks { margin-top:10px; }
+  details.tracks summary { list-style:none; cursor:pointer; color:var(--mut); font-size:13px; display:inline-flex; align-items:center; gap:4px;
+    padding:4px 10px 4px 6px; border-radius:99px; user-select:none; }
+  details.tracks summary::-webkit-details-marker { display:none; }
+  details.tracks summary:hover { color:var(--txt); background:#ffffff0a; }
+  details.tracks summary svg { width:18px; height:18px; transition:transform .2s; }
+  details.tracks[open] summary svg { transform:rotate(180deg); }
+  .list { list-style:none; margin:6px 0 0; padding:0; max-height:340px; overflow:auto; }
+  .list li { display:flex; align-items:center; gap:10px; padding:7px 8px; border-radius:10px; font-size:14px; }
+  .list li:hover { background:#ffffff08; }
+  .list .n { color:var(--mut); font-size:12px; width:22px; text-align:right; flex:none; font-variant-numeric:tabular-nums; }
+  .list .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .list .size { color:var(--mut); font-size:12px; flex:none; }
+  .list a.get { flex:none; color:var(--mut); display:grid; place-items:center; width:30px; height:30px; border-radius:50%; }
+  .list a.get:hover { color:var(--cy); background:#00f0ff14; box-shadow:0 0 10px #00f0ff33; }
+  .list a.get svg { width:17px; height:17px; }
+  pre.log { background:#05050a; border:1px solid var(--line); border-radius:12px; padding:10px; max-height:240px; overflow:auto;
+    font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; margin:10px 0 0; color:#b9b9cf; }
+  .empty { text-align:center; color:var(--mut); font-size:13px; margin-top:8px; }
+  footer { text-align:center; color:#5d5d75; font-size:12px; margin-top:40px; }
+
+  /* ── ajustes ── */
+  dialog { background:var(--surf); color:var(--txt); border:1px solid var(--line); border-radius:24px; padding:0;
+    width:min(720px,94vw); max-height:90vh; box-shadow:0 0 0 1px #00f0ff22, 0 20px 60px #000c; }
+  dialog::backdrop { background:#000b; backdrop-filter:blur(4px); }
+  .dlg-head { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--line);
+    position:sticky; top:0; background:var(--surf); z-index:1; }
+  .dlg-head h2 { margin:0; font-size:18px; font-weight:500; }
+  .dlg-body { padding:6px 20px 10px; }
+  .dlg-foot { display:flex; align-items:center; gap:8px; padding:14px 20px; border-top:1px solid var(--line); position:sticky; bottom:0;
+    background:var(--surf); }
+  details.sec { border-bottom:1px solid var(--line); }
+  details.sec:last-child { border-bottom:0; }
+  details.sec > summary { list-style:none; cursor:pointer; padding:14px 0; display:flex; align-items:center; gap:10px; font-weight:500; }
+  details.sec > summary::-webkit-details-marker { display:none; }
+  details.sec > summary .tag { color:var(--mut); font-weight:400; font-size:12.5px; }
+  details.sec > summary::after { content:""; margin-left:auto; width:8px; height:8px; border-right:2px solid var(--mut); border-bottom:2px solid var(--mut);
+    transform:rotate(45deg); transition:transform .2s; }
+  details.sec[open] > summary::after { transform:rotate(-135deg); }
+  .sec-body { padding:0 0 16px; }
+  .note { color:var(--mut); font-size:12.5px; margin:0 0 8px; }
+  .note code, .tag code { color:#c9c9e0; }
+  dialog textarea, dialog input[type=text], dialog select { width:100%; background:#0c0c13; border:1px solid var(--line); border-radius:12px; padding:10px 12px; outline:0; }
+  dialog textarea { font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; min-height:130px; resize:vertical; }
+  dialog textarea:focus, dialog input:focus, dialog select:focus { border-color:var(--cy); box-shadow:0 0 0 3px #00f0ff1f; }
+  dialog select { width:auto; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
   .grow { flex:1; }
-  .job { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-top:12px; }
-  .job-head { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
-  .url { word-break:break-all; font-size:13px; color:var(--mut); }
-  .badge { font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid currentColor; white-space:nowrap; }
-  .queued,.running { color:var(--run); } .done { color:var(--ok); } .error { color:var(--err); }
-  .files { margin:8px 0 0; padding:0; list-style:none; }
-  .files li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line); font-size:14px; }
-  .files a { color:var(--acc); text-decoration:none; word-break:break-all; }
-  .meta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; color:var(--mut); font-size:12px; }
-  pre { background:#0b0d11; border:1px solid var(--line); border-radius:8px; padding:8px; max-height:220px; overflow:auto; font-size:12px; white-space:pre-wrap; margin:8px 0 0; }
-  dialog { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:12px; width:min(680px,94vw); max-height:92vh; }
-  dialog::backdrop { background:#000a; }
-  dialog h2 { margin:14px 0 6px; font-size:15px; }
-  dialog h2:first-child { margin-top:0; }
-  dialog textarea { font-family:ui-monospace,monospace; font-size:13px; min-height:130px; }
-  .box { border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:6px; }
-  .box a { color:var(--acc); word-break:break-all; font-size:13px; }
-  .empty { color:var(--mut); text-align:center; margin-top:32px; }
+  .btn { border:1px solid var(--line); background:transparent; border-radius:99px; padding:8px 16px; cursor:pointer; font-size:14px; transition:.15s; }
+  .btn:hover { border-color:#3a3a52; background:#ffffff08; }
+  .btn.primary { border:0; color:#08080d; font-weight:500; background:var(--neon); box-shadow:0 0 12px #00f0ff55; }
+  .btn.small { padding:5px 12px; font-size:13px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  #cfgMsg { color:var(--mut); font-size:13px; }
+  .link { color:var(--cy); word-break:break-all; font-size:13px; }
+  @media (max-width:560px) {
+    .word { font-size:44px; } .brand svg { width:60px; height:60px; }
+    body.has-jobs .word { font-size:34px; } body.has-jobs .brand svg { width:46px; height:46px; }
+    .job-head { flex-wrap:wrap; }
+    .actions { width:100%; margin-top:10px; }
+    .actions .dl { flex:1; justify-content:center; }
+    .actions:not(:has(.dl)) { width:auto; margin-top:0; }
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00f0ff"/><stop offset="55%" stop-color="#7a5cff"/><stop offset="100%" stop-color="#ff2bd6"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5zM12 12v9M4 7.5 12 12l8-4.5"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 8v5m0 3.5h.01M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5 8 4 4-4 4m6 1h8"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="top">
+  <button class="icon-btn" id="btnSettings" title="Ajustes"><svg><use href="#i-gear"/></svg></button>
+  <form method="post" action="/logout" style="margin:0"><button class="icon-btn" title="Salir"><svg><use href="#i-out"/></svg></button></form>
+</div>
+
 <main>
-  <header>
-    <div>
-      <h1>🎵 Temp Music</h1>
-      <div class="sub" id="sub">Los archivos se borran solos pasadas 24 h</div>
+  <section class="hero">
+    <div class="brand" aria-label="tempmusic">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <g filter="url(#glow)" transform="translate(60 60)">
+          <circle r="46" fill="none" stroke="url(#neon)" stroke-width="7" stroke-linecap="round" stroke-dasharray="247 42" transform="rotate(-62)"/>
+          <circle cy="-46" r="4.2" fill="#00f0ff"/>
+          <g class="eq" fill="url(#neon)">
+            <rect x="-30" y="-10" width="8" height="20" rx="4"/>
+            <rect x="-17" y="-23" width="8" height="46" rx="4"/>
+            <rect x="-4" y="-16" width="8" height="32" rx="4"/>
+            <rect x="9" y="-28" width="8" height="56" rx="4"/>
+            <rect x="22" y="-8" width="8" height="16" rx="4"/>
+          </g>
+        </g>
+      </svg>
+      <div class="word">temp<b>music</b></div>
     </div>
-    <div class="row" style="margin:0">
-      <button class="ghost small" id="btnSettings">Ajustes</button>
-      <form method="post" action="/logout" style="margin:0"><button class="ghost small">Salir</button></form>
+
+    <div class="search">
+      <div class="bar">
+        <textarea id="url" rows="1" spellcheck="false" autocomplete="off" autofocus
+          placeholder="Pegá un link de Spotify, YouTube, SoundCloud…"></textarea>
+        <button class="go" id="btnGo" title="Descargar (Enter)"><svg><use href="#i-down"/></svg></button>
+      </div>
     </div>
-  </header>
+    <div class="chips" id="chips">
+      <button class="chip on" data-tool="auto">Auto</button>
+      <button class="chip" data-tool="spotdl">Spotify</button>
+      <button class="chip" data-tool="soundcloud">SoundCloud</button>
+      <button class="chip" data-tool="bandcamp">Bandcamp</button>
+      <button class="chip" data-tool="beatportdl">Beatport</button>
+      <button class="chip" data-tool="tidal">Tidal</button>
+      <button class="chip" data-tool="yt-dlp">yt-dlp</button>
+    </div>
+    <div class="hint" id="msg">Varios links a la vez: uno por línea (Shift + Enter)</div>
+  </section>
 
-  <textarea id="url" rows="3" placeholder="Pegá uno o varios links (YouTube, Spotify, SoundCloud, Bandcamp, Beatport, Tidal…), uno por línea"></textarea>
-  <div class="row">
-    <select id="tool">
-      <option value="auto">Auto (según el link)</option>
-      <option value="yt-dlp">Forzar yt-dlp</option>
-      <option value="beatportdl">Forzar beatportdl</option>
-      <option value="tidal">Forzar tidal-dl</option>
-      <option value="spotdl">Forzar spotDL (Spotify)</option>
-      <option value="soundcloud">Forzar scdl (SoundCloud)</option>
-      <option value="bandcamp">Forzar Bandcamp</option>
-    </select>
-    <span class="grow"></span>
-    <button id="btnGo">Descargar</button>
-  </div>
-  <div id="msg" class="sub" style="margin-top:6px;min-height:18px"></div>
-
-  <div id="jobs"></div>
+  <section id="jobs"></section>
+  <footer id="foot"></footer>
 </main>
 
 <dialog id="dlg">
-  <h2>Beatport — credenciales y opciones <span class="sub">(beatportdl-config.yml: <code>username</code> / <code>password</code>)</span></h2>
-  <textarea id="cfgB" spellcheck="false"></textarea>
-
-  <h2>Tidal <span class="sub" id="tidalState"></span></h2>
-  <div class="box">
-    <div class="row" style="margin-top:0">
-      <button class="ghost small" id="btnTLogin">Iniciar sesión en Tidal</button>
-      <button class="ghost small" id="btnTLogout">Cerrar sesión</button>
-    </div>
-    <div id="tidalFlow" style="display:none;margin-top:8px">
-      <div class="sub">1) Abrí este link e iniciá sesión. Al terminar vas a caer en una página «Oops»:</div>
-      <a id="tidalLink" target="_blank" rel="noopener noreferrer"></a>
-      <div class="sub" style="margin-top:8px">2) Copiá la URL completa de esa página «Oops» y pegala acá:</div>
-      <div class="row"><input type="text" id="tidalUrl" placeholder="https://tidal.com/android/login/auth?code=…" autocomplete="off"><button class="small" id="btnTFinish">Confirmar</button></div>
-    </div>
+  <div class="dlg-head">
+    <h2>Ajustes</h2>
+    <button class="icon-btn" id="btnX" title="Cerrar"><svg><use href="#i-x"/></svg></button>
   </div>
-  <h2 style="margin-top:10px">Opciones de Tidal <span class="sub">(settings.json: calidad, plantillas de nombre…)</span></h2>
-  <textarea id="cfgT" spellcheck="false"></textarea>
+  <div class="dlg-body">
+    <details class="sec" open>
+      <summary>Beatport <span class="tag">beatportdl-config.yml · <code>username</code> / <code>password</code></span></summary>
+      <div class="sec-body"><textarea id="cfgB" spellcheck="false"></textarea></div>
+    </details>
 
-  <h2>Spotify — spotDL <span class="sub">(opciones, una por línea)</span></h2>
-  <textarea id="cfgS" spellcheck="false" style="min-height:110px"></textarea>
+    <details class="sec">
+      <summary>Tidal <span class="tag" id="tidalState"></span></summary>
+      <div class="sec-body">
+        <div class="row" style="margin-top:0">
+          <button class="btn small" id="btnTLogin">Iniciar sesión en Tidal</button>
+          <button class="btn small" id="btnTLogout">Cerrar sesión</button>
+        </div>
+        <div id="tidalFlow" style="display:none;margin-top:10px">
+          <p class="note">1) Abrí este link e iniciá sesión. Al terminar vas a caer en una página «Oops»:</p>
+          <a id="tidalLink" class="link" target="_blank" rel="noopener noreferrer"></a>
+          <p class="note" style="margin-top:10px">2) Copiá la URL completa de esa página «Oops» y pegala acá:</p>
+          <div class="row"><input type="text" id="tidalUrl" class="grow" style="width:auto" placeholder="https://tidal.com/android/login/auth?code=…" autocomplete="off"><button class="btn small primary" id="btnTFinish">Confirmar</button></div>
+        </div>
+        <p class="note" style="margin-top:14px">Opciones (settings.json: calidad, plantillas de nombre…)</p>
+        <textarea id="cfgT" spellcheck="false"></textarea>
+      </div>
+    </details>
 
-  <h2>SoundCloud — scdl <span class="sub">(scdl.cfg: <code>auth_token</code> opcional para Go+)</span></h2>
-  <textarea id="cfgC" spellcheck="false" style="min-height:110px"></textarea>
+    <details class="sec">
+      <summary>Spotify <span class="tag">spotDL · opciones, una por línea</span></summary>
+      <div class="sec-body"><textarea id="cfgS" spellcheck="false" style="min-height:110px"></textarea></div>
+    </details>
 
-  <h2>Bandcamp <span class="sub" id="bcState"></span></h2>
-  <div class="box">
-    <div class="sub">Con las cookies de tu sesión, los discos que compraste se bajan en el formato elegido. El resto se baja del stream público (MP3 128 kbps, lo máximo que ofrece Bandcamp).</div>
-    <div class="row">
-      <label class="sub" for="bcFmt">Formato de compras</label>
-      <select id="bcFmt"></select>
-      <span class="grow"></span>
-      <button class="ghost small" id="btnBcClear">Borrar cookies</button>
-    </div>
-    <textarea id="bcCookies" spellcheck="false" style="min-height:70px;margin-top:8px" placeholder="Pegá acá cookies.txt (formato Netscape) o el header Cookie de bandcamp.com con tu sesión iniciada. Se guardan y no se vuelven a mostrar."></textarea>
+    <details class="sec">
+      <summary>SoundCloud <span class="tag">scdl.cfg · <code>auth_token</code> opcional (Go+)</span></summary>
+      <div class="sec-body"><textarea id="cfgC" spellcheck="false" style="min-height:110px"></textarea></div>
+    </details>
+
+    <details class="sec">
+      <summary>Bandcamp <span class="tag" id="bcState"></span></summary>
+      <div class="sec-body">
+        <p class="note">Con las cookies de tu sesión, los discos que compraste se bajan en el formato elegido. El resto se baja del stream público (MP3 128 kbps, lo máximo que ofrece Bandcamp).</p>
+        <div class="row">
+          <span class="note" style="margin:0">Formato de compras</span>
+          <select id="bcFmt"></select>
+          <span class="grow"></span>
+          <button class="btn small" id="btnBcClear">Borrar cookies</button>
+        </div>
+        <textarea id="bcCookies" spellcheck="false" style="min-height:70px;margin-top:8px" placeholder="Pegá acá cookies.txt (formato Netscape) o el header Cookie de bandcamp.com con tu sesión iniciada. Se guardan y no se vuelven a mostrar."></textarea>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>yt-dlp <span class="tag">yt-dlp.conf · YouTube y demás sitios</span></summary>
+      <div class="sec-body"><textarea id="cfgY" spellcheck="false"></textarea></div>
+    </details>
   </div>
-
-  <h2>yt-dlp <span class="sub">(yt-dlp.conf: YouTube y demás sitios)</span></h2>
-  <textarea id="cfgY" spellcheck="false"></textarea>
-
-  <div class="row" style="margin-top:12px">
-    <button class="ghost small" id="btnUpd">Actualizar descargadores</button>
-    <span class="grow sub" id="cfgMsg"></span>
-    <button class="ghost" id="btnClose">Cerrar</button>
-    <button id="btnSave">Guardar</button>
+  <div class="dlg-foot">
+    <button class="btn small" id="btnUpd">Actualizar descargadores</button>
+    <span class="grow" id="cfgMsg"></span>
+    <button class="btn" id="btnClose">Cerrar</button>
+    <button class="btn primary" id="btnSave">Guardar</button>
   </div>
 </dialog>
 
 <script>
 const $ = s => document.querySelector(s);
-const openLogs = new Set();
+const openLogs = new Set();   // trabajos con el log abierto
+const openLists = new Set();  // playlists con la lista de temas desplegada
 let state = { jobs: [], now: 0 };
-let skew = 0;
+let skew = 0, lastSig = '', tool = 'auto';
 
-const fmtSize = b => b > 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.max(1, Math.round(b/1e3))+' KB';
+const icon = (id) => `<svg><use href="#i-${id}"/></svg>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtSize = b => b >= 1e9 ? (b/1e9).toFixed(2)+' GB' : b >= 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.max(1, Math.round(b/1e3))+' KB';
 function fmtLeft(sec) {
   if (sec <= 0) return 'expirando…';
   const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60);
-  return `se borra en ${h} h ${String(m).padStart(2,'0')} min`;
+  return h ? `se borra en ${h} h ${m} min` : `se borra en ${m} min`;
 }
 const labels = { queued:'En cola', running:'Descargando', done:'Listo', error:'Error' };
-const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const toolName = t => ({ tidal:'tidal-dl', spotdl:'spotDL', soundcloud:'scdl', bandcamp:'Bandcamp' })[t] || t;
+const toolName = t => ({ 'yt-dlp':'yt-dlp', beatportdl:'Beatport', tidal:'Tidal', spotdl:'Spotify', soundcloud:'SoundCloud', bandcamp:'Bandcamp' })[t] || t;
 const post = (path, body) => api(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body || {}) });
 const put = (path, body) => api(path, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+const fileUrl = (id, p) => `files/${id}/${p.split('/').map(encodeURIComponent).join('/')}`;
+const baseName = p => p.split('/').pop();
+const trackName = p => baseName(p).replace(/\.[^.]+$/, '');
+const AUDIO = /\.(flac|mp3|m4a|aac|opus|ogg|wav|aiff?|alac|wma|webm|mp4)$/i;
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -150,30 +340,78 @@ async function api(path, opts) {
   return j;
 }
 
-function render() {
-  const box = $('#jobs');
-  if (!state.jobs.length) { box.innerHTML = '<div class="empty">Todavía no hay descargas</div>'; return; }
+// Título del trabajo: el tema, la carpeta de la playlist o, si no, el link.
+function jobTitle(j) {
+  const audio = j.files.filter(f => AUDIO.test(f.path));
+  const list = audio.length ? audio : j.files;
+  if (list.length === 1) return trackName(list[0].path);
+  const tops = new Set(list.map(f => f.path.includes('/') ? f.path.split('/')[0] : ''));
+  if (tops.size === 1 && [...tops][0]) return [...tops][0];
+  return urlTitle(j);
+}
+// Sin archivos todavía: la parte legible del link (slug) o "Playlist · Spotify".
+const KINDS = { playlist:'Playlist', album:'Álbum', track:'Tema', sets:'Set', artist:'Artista', watch:'Video', release:'Release', mix:'Mix', video:'Video' };
+function urlTitle(j) {
+  let u; try { u = new URL(j.url); } catch { return j.url; }
+  const segs = u.pathname.split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+  const slug = segs.slice().reverse().find(x => !KINDS[x.toLowerCase()] && /[a-zà-ü]{2,}[-_ ][a-zà-ü0-9]{2,}/i.test(x));
+  if (slug) return slug.replace(/[-_]+/g, ' ');
+  const kind = segs.map(x => KINDS[x.toLowerCase()]).find(Boolean);
+  return `${kind || 'Link'} · ${toolName(j.tool)}`;
+}
+
+function jobHtml(j, now) {
+  const audio = j.files.filter(f => AUDIO.test(f.path));
+  const tracks = audio.length ? audio : j.files;           // lo que se lista tema por tema
+  const total = j.files.reduce((a, f) => a + f.size, 0);
+  const busy = j.status === 'queued' || j.status === 'running';
+  const multi = j.files.length > 1;
+  const sub = [`<span class="s-${j.status}"><span class="dot"></span>${labels[j.status]}</span>`, esc(toolName(j.tool))];
+  if (tracks.length) sub.push(multi ? `${tracks.length} ${tracks.length === 1 ? 'tema' : 'temas'} · ${fmtSize(total)}` : fmtSize(total));
+  if (!busy) sub.push(fmtLeft(j.expires_at - now));
+
+  let main = '';
+  if (!busy && multi) main = `<a class="dl" href="api/jobs/${j.id}/zip" title="Bajar todo en un .zip">${icon('zip')}<span>Descargar ZIP</span></a>`;
+  else if (!busy && j.files.length === 1) main = `<a class="dl" href="${fileUrl(j.id, j.files[0].path)}">${icon('down')}<span>Descargar</span></a>`;
+
+  const list = multi ? `<details class="tracks" data-list ${openLists.has(j.id) ? 'open' : ''}>
+      <summary>${icon('chev')}${busy ? 'Ver lo descargado hasta ahora' : 'Tema por tema'}</summary>
+      <ul class="list">${j.files.map((f, i) => `<li>
+        <span class="n">${i + 1}</span>
+        <span class="name" title="${esc(f.path)}">${esc(AUDIO.test(f.path) ? trackName(f.path) : baseName(f.path))}</span>
+        <span class="size">${fmtSize(f.size)}</span>
+        <a class="get" href="${fileUrl(j.id, f.path)}" title="Descargar este archivo">${icon('down')}</a></li>`).join('')}</ul>
+    </details>` : '';
+
+  return `<article class="job ${j.status}" data-id="${j.id}">
+    <div class="job-head">
+      <div class="cover">${icon(j.status === 'error' ? 'alert' : multi ? 'list' : 'note')}</div>
+      <div class="info">
+        <div class="title" title="${esc(j.url)}">${esc(jobTitle(j))}</div>
+        <div class="sub">${sub.join(' · ')}</div>
+      </div>
+      <div class="actions">
+        ${main}
+        <button class="icon-btn" data-act="log" title="Ver log">${icon('term')}</button>
+        <button class="icon-btn" data-act="del" title="Borrar" ${busy ? 'disabled' : ''}>${icon('trash')}</button>
+      </div>
+    </div>
+    ${j.error ? `<div class="err-text">${esc(j.error)}</div>` : ''}
+    ${list}
+    ${openLogs.has(j.id) ? `<pre class="log" id="log-${j.id}">cargando…</pre>` : ''}
+    ${busy ? '<div class="progress"></div>' : ''}
+  </article>`;
+}
+
+function render(force) {
   const now = Date.now()/1000 + skew;
-  box.innerHTML = state.jobs.map(j => {
-    const files = j.files.map(f => `<li><a href="files/${j.id}/${f.path.split('/').map(encodeURIComponent).join('/')}">${esc(f.path)}</a><span class="sub">${fmtSize(f.size)}</span></li>`).join('');
-    const showZip = j.files.length > 1;
-    return `<div class="job" data-id="${j.id}">
-      <div class="job-head">
-        <div class="url">${esc(toolName(j.tool))} · ${esc(j.url)}</div>
-        <span class="badge ${j.status}">${labels[j.status]}</span>
-      </div>
-      ${j.error ? `<div class="error" style="margin-top:6px">${esc(j.error)}</div>` : ''}
-      ${files ? `<ul class="files">${files}</ul>` : ''}
-      <div class="meta">
-        <span>${fmtLeft(j.expires_at - now)}</span>
-        <span class="grow"></span>
-        ${showZip ? `<a class="small" style="color:var(--acc)" href="api/jobs/${j.id}/zip">Bajar todo (.zip)</a>` : ''}
-        <button class="ghost small" data-act="log">Log</button>
-        <button class="ghost small" data-act="del" ${['queued','running'].includes(j.status)?'disabled':''}>Borrar</button>
-      </div>
-      ${openLogs.has(j.id) ? `<pre id="log-${j.id}">cargando…</pre>` : ''}
-    </div>`;
-  }).join('');
+  // Sólo se redibuja si algo cambió (o cada tanto, para el contador de borrado).
+  const sig = JSON.stringify(state.jobs) + [...openLogs] + [...openLists];
+  if (!force && sig === lastSig) { openLogs.forEach(refreshLog); return; }
+  lastSig = sig;
+  document.body.classList.toggle('has-jobs', state.jobs.length > 0);
+  document.body.classList.toggle('busy', state.jobs.some(j => j.status === 'queued' || j.status === 'running'));
+  $('#jobs').innerHTML = state.jobs.map(j => jobHtml(j, now)).join('');
   openLogs.forEach(refreshLog);
 }
 
@@ -192,48 +430,77 @@ async function load() {
   try {
     state = await api('api/jobs');
     skew = state.now - Date.now()/1000;
-    $('#sub').textContent = `Los archivos se borran solos pasadas ${Math.round(state.ttl_seconds/3600)} h`;
+    $('#foot').textContent = `Todo se borra solo a las ${Math.round(state.ttl_seconds/3600)} h`;
     render();
-  } catch (e) { $('#msg').textContent = e.message; }
+  } catch (e) { hint(e.message, true); }
 }
 
-$('#btnGo').onclick = async () => {
-  const url = $('#url').value.trim();
-  if (!url) return;
-  $('#btnGo').disabled = true; $('#msg').textContent = '';
+function hint(text, err) { const m = $('#msg'); m.textContent = text; m.classList.toggle('err', !!err); }
+
+// ---- buscador ----
+const ta = $('#url');
+if (matchMedia('(max-width:560px)').matches) ta.placeholder = 'Pegá un link…';
+function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; }
+ta.addEventListener('input', grow);
+ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
+$('#btnGo').onclick = go;
+async function go() {
+  const url = ta.value.trim();
+  if (!url) { ta.focus(); return; }
+  $('#btnGo').disabled = true; hint('');
   try {
-    await post('api/jobs', { url, tool: $('#tool').value });
-    $('#url').value = '';
+    const r = await post('api/jobs', { url, tool });
+    ta.value = ''; grow();
+    hint(r.ids && r.ids.length > 1 ? `${r.ids.length} descargas en camino` : 'Descarga en camino');
     await load();
-  } catch (e) { $('#msg').textContent = e.message; }
+  } catch (e) { hint(e.message, true); }
   $('#btnGo').disabled = false;
+}
+$('#chips').onclick = e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  tool = c.dataset.tool;
+  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c));
+  hint(tool === 'auto' ? 'Detecta la herramienta según el link' : `Se usa ${c.textContent} sin importar el link`);
+  ta.focus();
 };
 
-$('#jobs').onclick = async e => {
+$('#jobs').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const id = b.closest('.job').dataset.id;
-  if (b.dataset.act === 'log') { openLogs.has(id) ? openLogs.delete(id) : openLogs.add(id); render(); }
-  if (b.dataset.act === 'del') { await api('api/jobs/' + id, { method:'DELETE' }).catch(err => alert(err.message)); openLogs.delete(id); load(); }
-};
+  if (b.dataset.act === 'log') { openLogs.has(id) ? openLogs.delete(id) : openLogs.add(id); render(true); }
+  if (b.dataset.act === 'del') {
+    await api('api/jobs/' + id, { method:'DELETE' }).catch(err => alert(err.message));
+    openLogs.delete(id); openLists.delete(id); load();
+  }
+});
+// Recordar qué listas están desplegadas para que el refresco no las cierre.
+$('#jobs').addEventListener('toggle', e => {
+  if (!e.target.matches('details[data-list]')) return;
+  const id = e.target.closest('.job').dataset.id;
+  e.target.open ? openLists.add(id) : openLists.delete(id);
+  lastSig = JSON.stringify(state.jobs) + [...openLogs] + [...openLists];
+}, true);
 
 // ---- Ajustes ----
 async function tidalStatus() {
   const { logged_in } = await api('api/tidal/status');
-  $('#tidalState').textContent = logged_in ? '· sesión iniciada ✓' : '· sin sesión';
+  $('#tidalState').textContent = logged_in ? 'sesión iniciada ✓' : 'sin sesión';
   return logged_in;
 }
 $('#btnSettings').onclick = async () => {
   $('#cfgMsg').textContent = ''; $('#tidalFlow').style.display = 'none';
-  const [y, b, t, sp, sc, bc] = await Promise.all([api('api/config/yt-dlp'), api('api/config/beatportdl'), api('api/config/tidal'),
-    api('api/config/spotdl'), api('api/config/scdl'), api('api/bandcamp')]);
-  $('#cfgY').value = y.content; $('#cfgB').value = b.content; $('#cfgT').value = t.content;
-  $('#cfgS').value = sp.content; $('#cfgC').value = sc.content;
-  $('#bcFmt').innerHTML = bc.formats.map(f => `<option${f === bc.format ? ' selected' : ''}>${f}</option>`).join('');
-  $('#bcCookies').value = ''; bcState(bc.has_cookies);
-  await tidalStatus();
+  try {
+    const [y, b, t, sp, sc, bc] = await Promise.all([api('api/config/yt-dlp'), api('api/config/beatportdl'), api('api/config/tidal'),
+      api('api/config/spotdl'), api('api/config/scdl'), api('api/bandcamp')]);
+    $('#cfgY').value = y.content; $('#cfgB').value = b.content; $('#cfgT').value = t.content;
+    $('#cfgS').value = sp.content; $('#cfgC').value = sc.content;
+    $('#bcFmt').innerHTML = bc.formats.map(f => `<option${f === bc.format ? ' selected' : ''}>${esc(f)}</option>`).join('');
+    $('#bcCookies').value = ''; bcState(bc.has_cookies);
+    await tidalStatus();
+  } catch (e) { hint(e.message, true); return; }
   $('#dlg').showModal();
 };
-$('#btnClose').onclick = () => $('#dlg').close();
+$('#btnClose').onclick = $('#btnX').onclick = () => $('#dlg').close();
 $('#btnSave').onclick = async () => {
   try {
     await put('api/config/yt-dlp', { content: $('#cfgY').value });
@@ -246,15 +513,17 @@ $('#btnSave').onclick = async () => {
     $('#cfgMsg').textContent = 'Guardado ✓';
   } catch (e) { $('#cfgMsg').textContent = e.message; }
 };
-function bcState(has) { $('#bcState').textContent = has ? '· cookies guardadas ✓' : '· sin cookies (sólo stream público)'; }
+function bcState(has) { $('#bcState').textContent = has ? 'cookies guardadas ✓' : 'sin cookies (sólo stream público)'; }
 $('#btnBcClear').onclick = async () => {
   try { const r = await put('api/bandcamp', { format: $('#bcFmt').value, clear_cookies: true }); bcState(r.has_cookies); $('#cfgMsg').textContent = 'Cookies de Bandcamp borradas'; }
   catch (e) { $('#cfgMsg').textContent = e.message; }
 };
 $('#btnUpd').onclick = async () => {
+  $('#btnUpd').disabled = true;
   $('#cfgMsg').textContent = 'Actualizando descargadores (puede tardar un par de minutos)…';
-  try { const r = await post('api/update-ytdlp'); $('#cfgMsg').textContent = `yt-dlp ${r.version} ${r.ok ? '✓' : '(falló)'}`; }
+  try { const r = await post('api/update-ytdlp'); $('#cfgMsg').textContent = `yt-dlp ${r.version} ${r.ok ? '✓' : '(algo falló)'}`; }
   catch (e) { $('#cfgMsg').textContent = e.message; }
+  $('#btnUpd').disabled = false;
 };
 $('#btnTLogin').onclick = async () => {
   $('#cfgMsg').textContent = 'Pidiendo link a Tidal…';
@@ -281,7 +550,7 @@ $('#btnTLogout').onclick = async () => {
 
 load();
 setInterval(load, 3000);
-setInterval(render, 30000);
+setInterval(() => render(true), 30000);
 </script>
 </body>
 </html>
