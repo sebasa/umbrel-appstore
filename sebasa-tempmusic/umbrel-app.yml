@@ -5,7 +5,7 @@ storage:
 category: media
 name: Temp Music
 icon: https://raw.githubusercontent.com/sebasa/umbrel-appstore/main/sebasa-tempmusic/icon.svg
-version: "1.0.2"
+version: "1.0.3"
 tagline: Descargá música de YouTube, Spotify, SoundCloud, Bandcamp, Beatport y Tidal; se borra sola a las 24 h
 description: >-
   Pegás un link (YouTube, Spotify, SoundCloud, Bandcamp, Beatport, Tidal, etc.) y la app corre la herramienta que corresponde (yt-dlp, spotDL, scdl, Bandcamp, beatportdl o tidaler) con tu configuración y en la mejor calidad disponible. Los archivos quedan disponibles para bajar desde el navegador y se eliminan automáticamente pasadas 24 horas.
