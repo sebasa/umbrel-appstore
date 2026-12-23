@@ -2,7 +2,7 @@ version: "3.7"
 
 services:
   api:
-    image: ghcr.io/sebasa/btc-api:1.2.1@sha256:999ae4e09f7274c2f1b7b145f9e9ea0ca2aa36bbbe4bbafb15eb7f9f343cf74a
+    image: ghcr.io/sebasa/btc-api:1.2.2@sha256:14a243d0672c83e88095938668baa50208562cc9f42b40ab290aa87b9a794f09
     restart: unless-stopped
     ports:
       - "${APP_SEBASA_BTC_API_PORT:-7891}:7891"
