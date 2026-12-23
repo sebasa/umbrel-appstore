@@ -16,9 +16,9 @@ description: >-
 
   La app tiene su propio login, por eso Umbrel no pide el suyo: se puede exponer con un túnel de Cloudflare sin que choque con el login de Umbrel.
 releaseNotes: >-
-  Interfaz nueva: minimalista, en modo oscuro con acentos neón y logo nuevo.
-  Las playlists y álbumes se bajan en un solo ZIP (con el nombre del álbum) y
-  tienen un desplegable para bajar tema por tema.
+  Cada descarga muestra ahora la calidad del audio (FLAC 16/44.1, MP3 320k,
+  Opus…, con marca ★ para hi-res), el logo del sitio de origen en la tarjeta y
+  en los botones de herramienta, y se agregó favicon.
 developer: Sebasa
 website: https://github.com/sebasa/umbrel-appstore
 dependencies: []

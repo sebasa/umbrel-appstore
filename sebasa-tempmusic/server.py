@@ -24,6 +24,11 @@ import yaml
 from flask import (Flask, abort, after_this_request, jsonify, redirect, request, send_file,
                    send_from_directory, session)
 
+try:
+    from mutagen import File as MutagenFile
+except Exception:  # noqa: BLE001  (si falta mutagen, la calidad se infiere por extensión)
+    MutagenFile = None
+
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 CONFIG = DATA / "config"
 DOWNLOADS = DATA / "downloads"
@@ -185,6 +190,53 @@ def list_files(p):
             rel = f.relative_to(p).as_posix()
             out.append({"path": rel, "size": f.stat().st_size})
     return out
+
+
+# ---------- calidad de audio ----------
+AUDIO_EXT = {"flac", "mp3", "m4a", "mp4", "aac", "opus", "ogg", "oga", "wav", "wave",
+             "aif", "aiff", "aifc", "alac", "wma", "webm"}
+LOSSLESS_EXT = {"flac", "wav", "wave", "aif", "aiff", "aifc", "alac", "ape", "wv"}
+CODEC_NAME = {"flac": "FLAC", "mp3": "MP3", "aac": "AAC", "opus": "Opus", "ogg": "Vorbis",
+              "oga": "Vorbis", "wav": "WAV", "wave": "WAV", "aif": "AIFF", "aiff": "AIFF",
+              "aifc": "AIFF", "wma": "WMA", "webm": "Opus"}
+
+
+def audio_quality(p, files):
+    """Calidad del archivo de audio más pesado del trabajo: {label, lossless, hires} o None."""
+    cands = [f for f in files if f["path"].rsplit(".", 1)[-1].lower() in AUDIO_EXT]
+    if not cands:
+        return None
+    f = max(cands, key=lambda x: x["size"])
+    ext = f["path"].rsplit(".", 1)[-1].lower()
+    info = None
+    if MutagenFile is not None:
+        try:
+            mf = MutagenFile(str(p / f["path"]))
+            info = getattr(mf, "info", None)
+        except Exception:  # noqa: BLE001
+            info = None
+    sr = getattr(info, "sample_rate", None) if info else None
+    bps = getattr(info, "bits_per_sample", 0) if info else 0
+    br = getattr(info, "bitrate", None) if info else None
+    codec = (getattr(info, "codec", "") or "").lower() if info else ""
+
+    lossless = ext in LOSSLESS_EXT
+    if ext in ("m4a", "mp4"):
+        lossless = "alac" in codec
+        name = "ALAC" if lossless else "AAC"
+    else:
+        name = CODEC_NAME.get(ext, ext.upper())
+
+    label, hires = name, False
+    if lossless:
+        if sr and bps:
+            label = f"{name} {bps}/{sr / 1000:g}"
+        elif sr:
+            label = f"{name} {sr / 1000:g} kHz"
+        hires = bool((sr and sr > 48000) or (bps and bps > 16))
+    elif br:
+        label = f"{name} {round(br / 1000)}k"
+    return {"label": label, "lossless": lossless, "hires": hires}
 
 
 TOOLS = ("yt-dlp", "beatportdl", "tidal", "spotdl", "soundcloud", "bandcamp")
@@ -364,8 +416,13 @@ def serialize(p):
     meta = read_meta(p)
     if not meta:
         return None
+    files = list_files(p)
+    # La calidad se calcula una sola vez, al terminar, y queda guardada en el meta.
+    if meta.get("status") == "done" and "quality" not in meta:
+        meta["quality"] = audio_quality(p, files)
+        write_meta(p, meta)
     meta["expires_at"] = meta["created"] + TTL
-    meta["files"] = list_files(p)
+    meta["files"] = files
     return meta
 
 

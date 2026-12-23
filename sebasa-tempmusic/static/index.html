@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#08080d">
+<link rel="icon" type="image/svg+xml" href="static/favicon.svg">
 <title>tempmusic</title>
 <style>
   :root {
@@ -65,10 +67,12 @@
   .go svg { width:22px; height:22px; }
 
   .chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:16px; }
-  .chip { border:1px solid var(--line); background:transparent; color:var(--mut); border-radius:99px; padding:5px 13px; font-size:13px;
-    cursor:pointer; transition:.15s; }
+  .chip { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); background:transparent; color:var(--mut);
+    border-radius:99px; padding:5px 13px 5px 9px; font-size:13px; cursor:pointer; transition:.15s; }
   .chip:hover { color:var(--txt); border-color:#3a3a52; }
   .chip.on { color:var(--txt); border-color:var(--cy); box-shadow:0 0 10px #00f0ff44, inset 0 0 10px #00f0ff1a; }
+  .chip-logo { width:16px; height:16px; flex:none; border-radius:4px; }
+  .chip[data-tool="auto"] .chip-logo { color:var(--vi); border-radius:0; }
   .hint { color:var(--mut); font-size:12.5px; margin-top:14px; min-height:19px; text-align:center; }
   .hint.err { color:var(--err); }
 
@@ -81,7 +85,9 @@
   .job-head { display:flex; align-items:center; gap:12px; }
   .cover { flex:none; width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--surf2); color:var(--cy); }
   .cover svg { width:22px; height:22px; }
-  .job.done .cover { color:var(--ok); } .job.error .cover { color:var(--err); }
+  .job.done .cover.state { color:var(--ok); } .job.error .cover.state { color:var(--err); }
+  .cover.brand { background:transparent; overflow:hidden; }
+  .cover.brand svg { width:100%; height:100%; }
   .info { flex:1; min-width:0; }
   .title { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .sub { color:var(--mut); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -89,6 +95,10 @@
   .s-running,.s-queued { color:var(--run); } .s-done { color:var(--ok); } .s-error { color:var(--err); }
   .s-running .dot { animation:pulse 1.2s ease-in-out infinite; box-shadow:0 0 8px currentColor; }
   @keyframes pulse { 50% { opacity:.3 } }
+  .qual { display:inline-block; font-size:10.5px; font-weight:600; letter-spacing:.2px; padding:0 7px; border-radius:99px;
+    border:1px solid currentColor; line-height:16px; vertical-align:1px; }
+  .qual.loss { color:var(--ok); box-shadow:0 0 8px #3dffa833, inset 0 0 8px #3dffa814; }
+  .qual.lossy { color:var(--mut); }
 
   .actions { display:flex; align-items:center; gap:2px; flex:none; }
   .actions .icon-btn { width:36px; height:36px; }
@@ -192,6 +202,14 @@
   <symbol id="i-gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5l1.7 4.8 4.8 1.7-4.8 1.7L12 15.5l-1.7-4.8L5.5 9l4.8-1.7z"/><path fill="currentColor" d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></symbol>
+  <!-- logos de las páginas soportadas (versiones simplificadas) -->
+  <symbol id="b-spotdl" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1ed760"/><g fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"><path d="M6 9.3c3.9-1.1 8.1-.8 11.3 1.1"/><path d="M6.8 12.7c3.2-.9 6.5-.6 9.1 1"/><path d="M7.5 15.9c2.4-.6 4.8-.4 6.8.8"/></g></symbol>
+  <symbol id="b-soundcloud" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#ff5500"/><g fill="#fff"><rect x="4" y="12" width="1.7" height="6" rx=".85"/><rect x="7" y="9.5" width="1.7" height="8.5" rx=".85"/><rect x="10" y="7.5" width="1.7" height="10.5" rx=".85"/><rect x="13" y="10" width="1.7" height="8" rx=".85"/><path d="M15.4 11.2a4 4 0 0 1 3.9 4v2.8h-3.9z"/></g></symbol>
+  <symbol id="b-bandcamp" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#629aa9"/><path d="M5.5 15.3 9 8.7h9.5l-3.5 6.6z" fill="#fff"/></symbol>
+  <symbol id="b-beatportdl" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#a4ff00"/><g fill="none" stroke="#0b0b0b" stroke-width="2.3"><circle cx="9.2" cy="12" r="3.1"/><circle cx="14.8" cy="12" r="3.1"/></g></symbol>
+  <symbol id="b-tidal" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#121217"/><g fill="#fff"><path d="M8 7.2 10.4 9.6 8 12 5.6 9.6z"/><path d="M16 7.2 18.4 9.6 16 12 13.6 9.6z"/><path d="M12 11.2 14.4 13.6 12 16 9.6 13.6z"/></g></symbol>
+  <symbol id="b-yt-dlp" viewBox="0 0 24 24"><rect y="4.5" width="24" height="15" rx="5" fill="#ff0000"/><path d="M10 8.6 16 12l-6 3.4z" fill="#fff"/></symbol>
 </svg>
 
 <div class="top">
@@ -226,13 +244,13 @@
       </div>
     </div>
     <div class="chips" id="chips">
-      <button class="chip on" data-tool="auto">Auto</button>
-      <button class="chip" data-tool="spotdl">Spotify</button>
-      <button class="chip" data-tool="soundcloud">SoundCloud</button>
-      <button class="chip" data-tool="bandcamp">Bandcamp</button>
-      <button class="chip" data-tool="beatportdl">Beatport</button>
-      <button class="chip" data-tool="tidal">Tidal</button>
-      <button class="chip" data-tool="yt-dlp">yt-dlp</button>
+      <button class="chip on" data-tool="auto"><svg class="chip-logo"><use href="#i-auto"/></svg>Auto</button>
+      <button class="chip" data-tool="spotdl"><svg class="chip-logo"><use href="#b-spotdl"/></svg>Spotify</button>
+      <button class="chip" data-tool="soundcloud"><svg class="chip-logo"><use href="#b-soundcloud"/></svg>SoundCloud</button>
+      <button class="chip" data-tool="bandcamp"><svg class="chip-logo"><use href="#b-bandcamp"/></svg>Bandcamp</button>
+      <button class="chip" data-tool="beatportdl"><svg class="chip-logo"><use href="#b-beatportdl"/></svg>Beatport</button>
+      <button class="chip" data-tool="tidal"><svg class="chip-logo"><use href="#b-tidal"/></svg>Tidal</button>
+      <button class="chip" data-tool="yt-dlp"><svg class="chip-logo"><use href="#b-yt-dlp"/></svg>yt-dlp</button>
     </div>
     <div class="hint" id="msg">Varios links a la vez: uno por línea (Shift + Enter)</div>
   </section>
@@ -315,6 +333,13 @@ let state = { jobs: [], now: 0 };
 let skew = 0, lastSig = '', tool = 'auto';
 
 const icon = (id) => `<svg><use href="#i-${id}"/></svg>`;
+const TOOLS = new Set(['yt-dlp', 'spotdl', 'soundcloud', 'bandcamp', 'beatportdl', 'tidal']);
+const brandLogo = t => TOOLS.has(t) ? `<svg><use href="#b-${t}"/></svg>` : icon('note');
+function qualityBadge(q) {
+  if (!q) return '';
+  const cls = q.lossless ? 'qual loss' : 'qual lossy';
+  return `<span class="${cls}" title="Calidad de audio">${q.hires ? '★ ' : ''}${esc(q.label)}</span>`;
+}
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtSize = b => b >= 1e9 ? (b/1e9).toFixed(2)+' GB' : b >= 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.max(1, Math.round(b/1e3))+' KB';
 function fmtLeft(sec) {
@@ -366,7 +391,9 @@ function jobHtml(j, now) {
   const total = j.files.reduce((a, f) => a + f.size, 0);
   const busy = j.status === 'queued' || j.status === 'running';
   const multi = j.files.length > 1;
-  const sub = [`<span class="s-${j.status}"><span class="dot"></span>${labels[j.status]}</span>`, esc(toolName(j.tool))];
+  const sub = [`<span class="s-${j.status}"><span class="dot"></span>${labels[j.status]}</span>`];
+  if (j.quality) sub.push(qualityBadge(j.quality));
+  sub.push(esc(toolName(j.tool)));
   if (tracks.length) sub.push(multi ? `${tracks.length} ${tracks.length === 1 ? 'tema' : 'temas'} · ${fmtSize(total)}` : fmtSize(total));
   if (!busy) sub.push(fmtLeft(j.expires_at - now));
 
@@ -385,7 +412,7 @@ function jobHtml(j, now) {
 
   return `<article class="job ${j.status}" data-id="${j.id}">
     <div class="job-head">
-      <div class="cover">${icon(j.status === 'error' ? 'alert' : multi ? 'list' : 'note')}</div>
+      <div class="cover ${j.status === 'error' ? 'state' : 'brand'}">${j.status === 'error' ? icon('alert') : brandLogo(j.tool)}</div>
       <div class="info">
         <div class="title" title="${esc(j.url)}">${esc(jobTitle(j))}</div>
         <div class="sub">${sub.join(' · ')}</div>
