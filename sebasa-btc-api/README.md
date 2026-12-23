@@ -47,7 +47,9 @@ Lightweight REST API for your local Bitcoin node + Mempool. Built with FastAPI, 
 | GET    | `/sweep/{key}`  | Sweep all funds of a WIF **or** hex private key (auto-detected)    |
 
 `{key}` can be a mainnet WIF (`5…`, `K…`, `L…`) or a hex private key (1–64 hex digits, with or without `0x`).
-Anything else returns `400`. Funds go to `SWEEP_ADDRESS` (default `1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm`).
+Anything else returns `400`. Funds go to your **sweep address**, which is kept out of this public repo:
+set it with the `SWEEP_ADDRESS` env var, or write it to `${DATA_DIR}/sweep_address.txt`
+(`app-data/sebasa-btc-api/data/sweep_address.txt` on the node). If neither is set, `/sweep` returns `503`.
 
 - UTXOs come from the **local Mempool** (never from third-party APIs), including unconfirmed ones.
 - Checked addresses: compressed P2PKH and P2SH-P2WPKH; for hex keys also the uncompressed P2PKH.
@@ -57,7 +59,7 @@ Anything else returns `400`. Funds go to `SWEEP_ADDRESS` (default `1ReCuBiT4YbcF
 - `404` if there is nothing to sweep, `422` if the funds can't cover the fee.
 
 ```json
-{"type": "wif", "to": "1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm", "fee_sat_vb": 150,
+{"type": "wif", "to": "bc1q…", "fee_sat_vb": 150,
  "txs": [{"txid": "…", "from": ["1BgGZ9…", "3JvL6Y…"], "inputs": 2, "amount_sats": 220000}],
  "checked": ["…"], "skipped": []}
 ```
@@ -108,7 +110,8 @@ Anything else returns `400`. Funds go to `SWEEP_ADDRESS` (default `1ReCuBiT4YbcF
 | `BITCOIN_RPC_PORT`    | `8332`          | Node RPC port               |
 | `MEMPOOL_HOST`        | `mempool.local`   | Mempool API hostname/IP     |
 | `MEMPOOL_PORT`        | `3006`          | Mempool API port            |
-| `SWEEP_ADDRESS`       | `1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm` | Destination for sweep calls |
+| `SWEEP_ADDRESS`       | — (or `sweep_address.txt`) | Destination for sweep calls (kept out of the repo) |
+| `DATA_DIR`            | `/data`         | Volume where `sweep_address.txt` lives |
 | `HIGH_FEE`            | `150`           | Sweep fee rate (sat/vB)     |
 | `TELEGRAM_TOKEN`      | —               | Bot token for notifications |
 | `TELEGRAM_CHATID`     | —               | Chat ID for notifications   |

@@ -178,7 +178,7 @@ FastAPI REST API connecting to your local Bitcoin Core and Mempool instances. Al
 - `POST /tx/broadcast` — Broadcast raw tx `{"hex": "..."}`
 
 #### Sweep
-- `GET /sweep/{key}` — Sweep all funds of a WIF or hex private key (auto-detected; invalid → `400`) to `SWEEP_ADDRESS` (default `1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm`). UTXOs come from the local Mempool; the key is redacted from the access log.
+- `GET /sweep/{key}` — Sweep all funds of a WIF or hex private key (auto-detected; invalid → `400`) to your sweep address. Set it via the `SWEEP_ADDRESS` env var or in `app-data/sebasa-btc-api/data/sweep_address.txt` (kept out of this public repo). UTXOs come from the local Mempool; the key is redacted from the access log.
 
 ---
 

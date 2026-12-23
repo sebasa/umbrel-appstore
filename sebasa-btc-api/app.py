@@ -10,6 +10,7 @@ import hashlib
 import logging
 import struct
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -26,7 +27,11 @@ RPC_HOST = os.getenv("BITCOIN_RPC_HOST")
 RPC_PORT = int(os.getenv("BITCOIN_RPC_PORT")) 
 MEMPOOL_HOST = os.getenv("MEMPOOL_HOST")
 MEMPOOL_PORT = int(os.getenv("MEMPOOL_PORT")) 
-SWEEP_ADDRESS = os.getenv("SWEEP_ADDRESS") or "1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm"
+# La dirección de destino del sweep NO se guarda en el repo (es público). Se
+# toma de la variable SWEEP_ADDRESS o, si está vacía, del archivo
+# ${DATA_DIR}/sweep_address.txt (en el volumen de datos del nodo, fuera de git).
+DATA_DIR = os.getenv("DATA_DIR", "/data")
+SWEEP_ADDRESS_FILE = Path(DATA_DIR) / "sweep_address.txt"
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
 TELEGRAM_CHATID = os.getenv("TELEGRAM_CHATID", "")
 WEBHOOKHA = os.getenv("WEBHOOKHA", "")
@@ -501,8 +506,24 @@ async def _local_unspents(address: str, utype: str, tip: int) -> list[Unspent]:
     return out
 
 
+def sweep_address() -> str:
+    """Dirección de destino: SWEEP_ADDRESS o el archivo del volumen de datos (fuera del repo)."""
+    a = (os.getenv("SWEEP_ADDRESS") or "").strip()
+    if a:
+        return a
+    try:
+        return SWEEP_ADDRESS_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
 async def sweep_key(raw_key: str) -> dict:
-    """Barre todos los fondos de la clave (WIF o hex) hacia SWEEP_ADDRESS."""
+    """Barre todos los fondos de la clave (WIF o hex) hacia la dirección de sweep."""
+    dest = sweep_address()
+    if not dest:
+        raise HTTPException(status_code=503, detail=(
+            "Falta configurar la dirección de destino: definí SWEEP_ADDRESS o escribila "
+            f"en {SWEEP_ADDRESS_FILE}"))
     try:
         kind, keys = parse_private_key(raw_key)
     except ValueError as e:
@@ -532,7 +553,7 @@ async def sweep_key(raw_key: str) -> dict:
         if not unspents:  # ojo: con lista vacía, bit saldría a buscar UTXOs a APIs externas
             continue
         try:
-            tx = k.create_transaction([], fee=HIGH_FEE, leftover=SWEEP_ADDRESS,
+            tx = k.create_transaction([], fee=HIGH_FEE, leftover=dest,
                                       unspents=unspents, replace_by_fee=False)
         except Exception as e:  # p. ej. fondos insuficientes para pagar la comisión
             raise HTTPException(status_code=422, detail=f"No se pudo armar la transacción desde {', '.join(sources)}: {e}")
@@ -543,7 +564,7 @@ async def sweep_key(raw_key: str) -> dict:
     if not sent:
         raise HTTPException(status_code=404, detail={
             "error": "Sin fondos para barrer", "type": kind, "checked": checked, "skipped": skipped})
-    return {"type": kind, "to": SWEEP_ADDRESS, "fee_sat_vb": HIGH_FEE, "txs": sent,
+    return {"type": kind, "to": dest, "fee_sat_vb": HIGH_FEE, "txs": sent,
             "checked": checked, "skipped": skipped}
 
 
@@ -551,7 +572,7 @@ async def sweep_key(raw_key: str) -> dict:
 async def sweep(key: str):
     """
     Barre todos los fondos de una clave privada hacia la dirección de sweep
-    (por defecto 1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm, configurable con SWEEP_ADDRESS).
+    (SWEEP_ADDRESS o el archivo sweep_address.txt del volumen de datos).
     Detecta sola si la clave es WIF o hex; si no es ninguna, responde 400.
     Busca UTXOs en el Mempool local (P2PKH comprimida y sin comprimir y
     P2SH-P2WPKH), firma sin RBF a HIGH_FEE sat/vB y transmite desde el nodo.

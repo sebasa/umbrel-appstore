@@ -13,10 +13,15 @@ services:
       BITCOIN_RPC_PORT: ${APP_BITCOIN_RPC_PORT:-8332}
       MEMPOOL_HOST: ${MEMPOOL_HOST:-172.17.0.1}
       MEMPOOL_PORT: ${MEMPOOL_PORT:-3006}
-      SWEEP_ADDRESS: ${SWEEP_ADDRESS:-1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm}
+      DATA_DIR: /data
+      # Dirección de destino del sweep. No se pone acá (el repo es público):
+      # definila en SWEEP_ADDRESS o escribila en app-data/.../data/sweep_address.txt
+      SWEEP_ADDRESS: ${SWEEP_ADDRESS:-}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN}
       TELEGRAM_CHATID: ${TELEGRAM_CHATID}
       WEBHOOKHA: ${WEBHOOKHA}
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
     networks:
       default:
         ipv4_address: ${APP_SEBASA_BTC_API_IP:-10.21.21.50}

@@ -13,11 +13,9 @@ description: >-
 
   Whether you are a developer building sovereign Bitcoin applications, or just a node operator wanting programmable access to your own data, this API provides everything you need with zero bloat.
 releaseNotes: >-
-  Sweep unificado en GET /sweep/{clave}: detecta solo si la clave es WIF o hex
-  (o la rechaza si es inválida) y barre todo a 1ReCuBiT4YbcFdG12Bb7Zf1RM4P1YQJTm.
-  Los UTXOs ahora salen de tu Mempool local en vez de APIs externas, y la clave
-  no queda en el log. Se quitaron /sweep/wif, /sweep/hex, /sweepwif y /sweephex.
-  La app pasa a usar su propia imagen, así las actualizaciones llegan bien.
+  La dirección de destino del sweep ya no viene fijada en la app: se configura
+  con la variable SWEEP_ADDRESS o en el archivo data/sweep_address.txt del nodo,
+  así queda privada (el repo es público). Sin configurar, /sweep responde 503.
 developer: Sebasa
 website: ""
 repo: ""
