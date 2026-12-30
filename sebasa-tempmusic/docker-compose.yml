@@ -9,7 +9,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   web:
-    image: ghcr.io/sebasa/temp-music:1.0.5@sha256:d6ab8846f77b4ed3ea7b639ec5be222fafb2ff6cbb64468a1979db104adedc3f
+    image: ghcr.io/sebasa/temp-music:1.0.6@sha256:a1db97bc6ee2cf18cc5a823a8de785c0e2579f1ea30f4c22fa5865ffc143c26a
     init: true
     restart: on-failure
     stop_grace_period: 1m
