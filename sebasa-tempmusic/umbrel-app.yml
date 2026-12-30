@@ -24,6 +24,9 @@ releaseNotes: >-
   resultados salen en una lista por plataforma, cada uno con su botón de
   descarga (reusa toda la maquinaria de descarga que ya tenías). Soulseek se
   suma como fuente P2P: cargás tu usuario y clave en Ajustes → Soulseek.
+  Además: historial persistente de todo lo descargado (sobrevive al borrado a
+  las 24 h, con botón para volver a bajar) y el nombre del ZIP ahora es
+  automático (álbum/playlist/tema).
 developer: Sebasa
 website: https://github.com/sebasa/umbrel-appstore
 dependencies: []

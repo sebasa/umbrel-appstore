@@ -84,6 +84,10 @@ LOG = "_log.txt"
 HIDDEN = {META, LOG}
 MASK = "********"
 
+# Historial persistente: una línea JSON por descarga terminada (sobrevive al borrado a las 24 h).
+HISTORY = DATA / "history.jsonl"
+history_lock = threading.Lock()
+
 DEFAULT_YTDLP = """\
 # Config de yt-dlp (una opción por línea). Se aplica a todas las descargas que no son de Beatport/Tidal.
 -x
@@ -927,13 +931,50 @@ def run_job(job_id):
             meta["status"], meta["error"] = "error", f"Código de salida {code}"
         else:
             meta["status"] = "done"
+            meta["quality"] = audio_quality(p, files)
     except Exception as e:  # noqa: BLE001
         log(p, f"ERROR: {e}")
         meta["status"], meta["error"] = "error", str(e)
     meta["finished"] = int(time.time())
     write_meta(p, meta)
+    if meta.get("status") == "done":
+        add_history(meta, list_files(p))
     with jobs_lock:
         running.discard(job_id)
+
+
+def display_title(meta, files):
+    """Nombre legible de la descarga (igual criterio que el título que muestra la app)."""
+    audio = [f for f in files if f["path"].rsplit(".", 1)[-1].lower() in AUDIO_EXT]
+    lst = audio or files
+    if len(lst) == 1:
+        return re.sub(r"\.[^.]+$", "", lst[0]["path"].split("/")[-1])
+    withdir = [f for f in lst if "/" in f["path"]]
+    tops = {f["path"].split("/", 1)[0] for f in withdir}
+    if len(tops) == 1 and len(withdir) == len(lst):
+        return next(iter(tops))
+    return meta.get("title") or meta.get("url") or "descarga"
+
+
+def add_history(meta, files):
+    """Agrega una línea al historial persistente cuando una descarga termina bien."""
+    try:
+        entry = {
+            "ts": meta.get("finished") or int(time.time()),
+            "title": display_title(meta, files),
+            "tool": meta.get("tool"),
+            "url": meta.get("url"),
+            "count": len(files),
+            "size": sum(f["size"] for f in files),
+            "quality": meta.get("quality"),
+        }
+        if meta.get("slsk"):
+            entry["slsk"] = meta["slsk"]
+        with history_lock:
+            with open(HISTORY, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception as e:  # noqa: BLE001
+        print("history:", e, flush=True)
 
 
 def serialize(p):
@@ -1124,6 +1165,28 @@ def list_jobs():
     items = [s for p in DOWNLOADS.iterdir() if p.is_dir() and (s := serialize(p))]
     items.sort(key=lambda j: j["created"], reverse=True)
     return jsonify(jobs=items, ttl_seconds=TTL, now=int(time.time()))
+
+
+@app.get("/api/history")
+def get_history():
+    items = []
+    if HISTORY.exists():
+        for line in HISTORY.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if line:
+                try:
+                    items.append(json.loads(line))
+                except Exception:  # noqa: BLE001
+                    pass
+    items.reverse()  # lo más reciente primero
+    return jsonify(history=items[:2000])
+
+
+@app.delete("/api/history")
+def clear_history():
+    with history_lock:
+        HISTORY.unlink(missing_ok=True)
+    return "", 204
 
 
 @app.get("/api/jobs/<job_id>/log")
