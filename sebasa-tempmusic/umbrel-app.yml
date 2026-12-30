@@ -6,20 +6,24 @@ category: media
 name: Temp Music
 icon: https://raw.githubusercontent.com/sebasa/umbrel-appstore/main/sebasa-tempmusic/icon.svg
 version: "1.0.6"
-tagline: Descargá música de YouTube, Spotify, SoundCloud, Bandcamp, Beatport y Tidal; se borra sola a las 24 h
+tagline: Buscá y descargá música de Spotify, Tidal, Beatport, YouTube, SoundCloud, Bandcamp y Soulseek; se borra sola a las 24 h
 description: >-
   Pegás un link (YouTube, Spotify, SoundCloud, Bandcamp, Beatport, Tidal, etc.) y la app corre la herramienta que corresponde (yt-dlp, spotDL, scdl, Bandcamp, beatportdl o tidaler) con tu configuración y en la mejor calidad disponible. Los archivos quedan disponibles para bajar desde el navegador y se eliminan automáticamente pasadas 24 horas.
 
 
-  Primer uso: entrá con la contraseña que Umbrel muestra para esta app, abrí Ajustes y cargá tus credenciales de Beatport (username y password), iniciá sesión en Tidal y, opcionalmente, pegá las cookies de Bandcamp (para bajar tus compras en FLAC) y el token de SoundCloud Go+.
+  También tiene un buscador integrado: escribís el nombre de un tema y busca en paralelo en Spotify, Tidal, Beatport, YouTube y Soulseek, mostrando los resultados en una lista con un botón de descarga en cada uno.
+
+
+  Primer uso: entrá con la contraseña que Umbrel muestra para esta app, abrí Ajustes y cargá tus credenciales de Beatport (username y password), iniciá sesión en Tidal, cargá tu usuario y clave de Soulseek y, opcionalmente, pegá las cookies de Bandcamp (para bajar tus compras en FLAC) y el token de SoundCloud Go+.
 
 
   La app tiene su propio login, por eso Umbrel no pide el suyo: se puede exponer con un túnel de Cloudflare sin que choque con el login de Umbrel.
 releaseNotes: >-
-  Los nombres de archivo ya no llevan el número de pista adelante: empiezan por
-  el artista. El ZIP se transmite directo (ya no se arma primero en disco), así
-  la descarga empieza al instante. Y Beatport ya no marca error cuando en
-  realidad la descarga salió bien (era el prompt interactivo cerrando con EOF).
+  Nuevo buscador integrado: cambiás a modo «Buscar», escribís el nombre de un
+  tema y busca en paralelo en Spotify, Tidal, Beatport, YouTube y Soulseek. Los
+  resultados salen en una lista por plataforma, cada uno con su botón de
+  descarga (reusa toda la maquinaria de descarga que ya tenías). Soulseek se
+  suma como fuente P2P: cargás tu usuario y clave en Ajustes → Soulseek.
 developer: Sebasa
 website: https://github.com/sebasa/umbrel-appstore
 dependencies: []

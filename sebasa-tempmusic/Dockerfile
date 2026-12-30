@@ -25,6 +25,11 @@ RUN python -m venv /opt/scdl && /opt/scdl/bin/pip install --no-cache-dir scdl \
 COPY fetch-beatportdl.sh /tmp/fetch-beatportdl.sh
 RUN sh /tmp/fetch-beatportdl.sh "${TARGETARCH}" && rm /tmp/fetch-beatportdl.sh
 
+# soulseek-rs: cliente de Soulseek (binario estático musl). Corre como daemon y la
+# app le habla por JSON-RPC sobre un socket Unix para buscar y descargar.
+COPY fetch-soulseek.sh /tmp/fetch-soulseek.sh
+RUN sh /tmp/fetch-soulseek.sh "${TARGETARCH}" && rm /tmp/fetch-soulseek.sh
+
 WORKDIR /app
 COPY server.py bandcamp_purchase.py entrypoint.sh ./
 COPY static ./static

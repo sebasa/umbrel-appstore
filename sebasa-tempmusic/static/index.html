@@ -76,6 +76,37 @@
   .hint { color:var(--mut); font-size:12.5px; margin-top:14px; min-height:19px; text-align:center; }
   .hint.err { color:var(--err); }
 
+  /* ── toggle de modo (link / buscar) ── */
+  .mode { display:inline-flex; gap:3px; margin-top:22px; padding:3px; background:var(--surf); border:1px solid var(--line); border-radius:99px; }
+  .mode .m { border:0; background:transparent; color:var(--mut); border-radius:99px; padding:6px 16px; font-size:13.5px; cursor:pointer; transition:.15s; }
+  .mode .m:hover { color:var(--txt); }
+  .mode .m.on { color:#08080d; font-weight:500; background:var(--neon); box-shadow:0 0 12px #00f0ff44; }
+  body.mode-search .chips { display:none; }
+
+  /* ── resultados del buscador ── */
+  #results { margin-top:28px; display:flex; flex-direction:column; gap:18px; }
+  .rgroup { display:flex; flex-direction:column; gap:4px; }
+  .rhead { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--mut); padding:0 4px 2px; }
+  .rhead svg { width:18px; height:18px; border-radius:4px; }
+  .rcount { background:#ffffff12; border-radius:99px; padding:0 8px; font-size:11.5px; }
+  .rerr { color:var(--err); font-size:12px; }
+  .rlist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+  .ritem { display:flex; align-items:center; gap:12px; padding:8px; border-radius:12px; }
+  .ritem:hover { background:#ffffff08; }
+  .rcover { position:relative; flex:none; width:46px; height:46px; border-radius:9px; overflow:hidden; background:var(--surf2);
+    display:grid; place-items:center; color:var(--mut); }
+  .rcover svg { width:20px; height:20px; }
+  .rcover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .rinfo { flex:1; min-width:0; }
+  .rtitle { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rsub { color:var(--mut); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rget { flex:none; width:40px; height:40px; border-radius:50%; border:1px solid var(--line); background:transparent; color:var(--txt);
+    display:grid; place-items:center; cursor:pointer; transition:.15s; }
+  .rget:hover { border-color:var(--cy); color:var(--cy); box-shadow:0 0 12px #00f0ff44; }
+  .rget:disabled { opacity:.5; cursor:default; border-color:var(--ok); color:var(--ok); box-shadow:none; }
+  .rget svg { width:18px; height:18px; }
+  .rspin { text-align:center; color:var(--mut); font-size:13px; padding:20px 0; }
+
   /* ── descargas ── */
   #jobs { margin-top:34px; display:flex; flex-direction:column; gap:12px; }
   .job { background:var(--surf); border:1px solid var(--line); border-radius:18px; padding:14px 16px; position:relative; overflow:hidden; }
@@ -210,6 +241,8 @@
   <symbol id="b-beatportdl" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#a4ff00"/><g fill="none" stroke="#0b0b0b" stroke-width="2.3"><circle cx="9.2" cy="12" r="3.1"/><circle cx="14.8" cy="12" r="3.1"/></g></symbol>
   <symbol id="b-tidal" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#121217"/><g fill="#fff"><path d="M8 7.2 10.4 9.6 8 12 5.6 9.6z"/><path d="M16 7.2 18.4 9.6 16 12 13.6 9.6z"/><path d="M12 11.2 14.4 13.6 12 16 9.6 13.6z"/></g></symbol>
   <symbol id="b-yt-dlp" viewBox="0 0 24 24"><rect y="4.5" width="24" height="15" rx="5" fill="#ff0000"/><path d="M10 8.6 16 12l-6 3.4z" fill="#fff"/></symbol>
+  <symbol id="b-soulseek" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#1b6ec2"/><path d="M15.5 8.2c-.7-.6-1.8-1-3-1-1.9 0-3.3 1-3.3 2.5 0 1.3 1 1.9 2.7 2.3l1 .24c1 .24 1.4.5 1.4 1 0 .6-.7 1-1.7 1-1 0-1.9-.4-2.5-1l-1.3 1.3c.8.9 2.1 1.5 3.7 1.5 2.1 0 3.6-1 3.6-2.6 0-1.4-1-2-2.8-2.4l-1-.23c-.9-.2-1.3-.45-1.3-.95 0-.55.6-.9 1.5-.9.9 0 1.6.35 2.1.85z" fill="#fff"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.3-4.3"/></symbol>
 </svg>
 
 <div class="top">
@@ -236,6 +269,11 @@
       <div class="word">temp<b>music</b></div>
     </div>
 
+    <div class="mode" id="mode">
+      <button class="m on" data-mode="link">Pegar link</button>
+      <button class="m" data-mode="search">Buscar</button>
+    </div>
+
     <div class="search">
       <div class="bar">
         <textarea id="url" rows="1" spellcheck="false" autocomplete="off" autofocus
@@ -255,6 +293,7 @@
     <div class="hint" id="msg">Varios links a la vez: uno por línea (Shift + Enter)</div>
   </section>
 
+  <section id="results"></section>
   <section id="jobs"></section>
   <footer id="foot"></footer>
 </main>
@@ -313,6 +352,19 @@
     </details>
 
     <details class="sec">
+      <summary>Soulseek <span class="tag" id="slskState"></span></summary>
+      <div class="sec-body">
+        <p class="note">Usuario y clave de tu cuenta de Soulseek. Se guardan sólo en el nodo (<code>/data/config</code>, permisos 600) y el daemon los usa para conectarse. La clave no se vuelve a mostrar.</p>
+        <div class="row" style="margin-top:0">
+          <input type="text" id="slskUser" class="grow" style="width:auto" placeholder="Usuario de Soulseek" autocomplete="off">
+          <input type="password" id="slskPass" class="grow" style="width:auto" placeholder="Clave" autocomplete="new-password">
+          <button class="btn small" id="btnSlskClear">Borrar</button>
+        </div>
+        <p class="note" style="margin-top:8px">Las descargas P2P dependen de que el otro usuario esté online y con slots libres. La búsqueda puede tardar unos segundos en juntar respuestas de la red.</p>
+      </div>
+    </details>
+
+    <details class="sec">
       <summary>yt-dlp <span class="tag">yt-dlp.conf · YouTube y demás sitios</span></summary>
       <div class="sec-body"><textarea id="cfgY" spellcheck="false"></textarea></div>
     </details>
@@ -333,7 +385,7 @@ let state = { jobs: [], now: 0 };
 let skew = 0, lastSig = '', tool = 'auto';
 
 const icon = (id) => `<svg><use href="#i-${id}"/></svg>`;
-const TOOLS = new Set(['yt-dlp', 'spotdl', 'soundcloud', 'bandcamp', 'beatportdl', 'tidal']);
+const TOOLS = new Set(['yt-dlp', 'spotdl', 'soundcloud', 'bandcamp', 'beatportdl', 'tidal', 'soulseek']);
 const brandLogo = t => TOOLS.has(t) ? `<svg><use href="#b-${t}"/></svg>` : icon('note');
 function qualityBadge(q) {
   if (!q) return '';
@@ -348,7 +400,7 @@ function fmtLeft(sec) {
   return h ? `se borra en ${h} h ${m} min` : `se borra en ${m} min`;
 }
 const labels = { queued:'En cola', running:'Descargando', done:'Listo', error:'Error' };
-const toolName = t => ({ 'yt-dlp':'yt-dlp', beatportdl:'Beatport', tidal:'Tidal', spotdl:'Spotify', soundcloud:'SoundCloud', bandcamp:'Bandcamp' })[t] || t;
+const toolName = t => ({ 'yt-dlp':'yt-dlp', beatportdl:'Beatport', tidal:'Tidal', spotdl:'Spotify', soundcloud:'SoundCloud', bandcamp:'Bandcamp', soulseek:'Soulseek' })[t] || t;
 const post = (path, body) => api(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body || {}) });
 const put = (path, body) => api(path, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
 const fileUrl = (id, p) => `files/${id}/${p.split('/').map(encodeURIComponent).join('/')}`;
@@ -372,7 +424,7 @@ function jobTitle(j) {
   if (list.length === 1) return trackName(list[0].path);
   const tops = new Set(list.map(f => f.path.includes('/') ? f.path.split('/')[0] : ''));
   if (tops.size === 1 && [...tops][0]) return [...tops][0];
-  return urlTitle(j);
+  return j.title || urlTitle(j);
 }
 // Sin archivos todavía: la parte legible del link (slug) o "Playlist · Spotify".
 const KINDS = { playlist:'Playlist', album:'Álbum', track:'Tema', sets:'Set', artist:'Artista', watch:'Video', release:'Release', mix:'Mix', video:'Video' };
@@ -398,7 +450,7 @@ function jobHtml(j, now) {
   if (!busy) sub.push(fmtLeft(j.expires_at - now));
 
   let main = '';
-  if (!busy && multi) main = `<a class="dl" href="api/jobs/${j.id}/zip" title="Bajar todo en un .zip">${icon('zip')}<span>Descargar ZIP</span></a>`;
+  if (!busy && multi) main = `<a class="dl" href="api/jobs/${j.id}/zip?name=${encodeURIComponent(jobTitle(j))}" title="Bajar todo en un .zip">${icon('zip')}<span>Descargar ZIP</span></a>`;
   else if (!busy && j.files.length === 1) main = `<a class="dl" href="${fileUrl(j.id, j.files[0].path)}">${icon('down')}<span>Descargar</span></a>`;
 
   const list = multi ? `<details class="tracks" data-list ${openLists.has(j.id) ? 'open' : ''}>
@@ -464,14 +516,36 @@ async function load() {
 
 function hint(text, err) { const m = $('#msg'); m.textContent = text; m.classList.toggle('err', !!err); }
 
-// ---- buscador ----
+// ---- barra: modo pegar link / buscar ----
 const ta = $('#url');
-if (matchMedia('(max-width:560px)').matches) ta.placeholder = 'Pegá un link…';
+const narrow = matchMedia('(max-width:560px)').matches;
+let mode = 'link';
+let searchResults = [];
+const PH = {
+  link: narrow ? 'Pegá un link…' : 'Pegá un link de Spotify, YouTube, SoundCloud…',
+  search: narrow ? 'Buscá un tema…' : 'Buscá un tema, artista o álbum…',
+};
+ta.placeholder = PH.link;
 function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; }
 ta.addEventListener('input', grow);
 ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
 $('#btnGo').onclick = go;
-async function go() {
+function go() { return mode === 'search' ? doSearch() : submitLink(); }
+
+$('#mode').onclick = e => {
+  const m = e.target.closest('.m'); if (!m) return;
+  mode = m.dataset.mode;
+  document.querySelectorAll('.m').forEach(x => x.classList.toggle('on', x === m));
+  document.body.classList.toggle('mode-search', mode === 'search');
+  ta.placeholder = PH[mode];
+  $('#btnGo').querySelector('use').setAttribute('href', mode === 'search' ? '#i-search' : '#i-down');
+  $('#btnGo').title = mode === 'search' ? 'Buscar (Enter)' : 'Descargar (Enter)';
+  $('#results').innerHTML = ''; searchResults = [];
+  hint(mode === 'search' ? 'Busca en Spotify, Tidal, Beatport, YouTube y Soulseek' : 'Detecta la herramienta según el link');
+  ta.focus();
+};
+
+async function submitLink() {
   const url = ta.value.trim();
   if (!url) { ta.focus(); return; }
   $('#btnGo').disabled = true; hint('');
@@ -483,6 +557,7 @@ async function go() {
   } catch (e) { hint(e.message, true); }
   $('#btnGo').disabled = false;
 }
+
 $('#chips').onclick = e => {
   const c = e.target.closest('.chip'); if (!c) return;
   tool = c.dataset.tool;
@@ -490,6 +565,69 @@ $('#chips').onclick = e => {
   hint(tool === 'auto' ? 'Detecta la herramienta según el link' : `Se usa ${c.textContent} sin importar el link`);
   ta.focus();
 };
+
+// ---- buscador (resultados agrupados por plataforma) ----
+const SRC_NAME = { spotify:'Spotify', tidal:'Tidal', beatport:'Beatport', youtube:'YouTube', soulseek:'Soulseek' };
+const SRC_LOGO = { spotify:'b-spotdl', tidal:'b-tidal', beatport:'b-beatportdl', youtube:'b-yt-dlp', soulseek:'b-soulseek' };
+const SRC_ORDER = ['spotify', 'tidal', 'beatport', 'youtube', 'soulseek'];
+const fmtDur = s => { s = Math.round(s || 0); return s ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : ''; };
+
+async function doSearch() {
+  const q = ta.value.trim();
+  if (!q) { ta.focus(); return; }
+  $('#btnGo').disabled = true; hint('Buscando…');
+  $('#results').innerHTML = '<div class="rspin">Buscando en todas las plataformas… (Soulseek tarda unos segundos)</div>';
+  try {
+    const r = await api('api/search?q=' + encodeURIComponent(q));
+    searchResults = r.results || [];
+    renderResults(r);
+    hint(searchResults.length ? `${searchResults.length} resultados` : 'Sin resultados');
+  } catch (e) { hint(e.message, true); $('#results').innerHTML = ''; }
+  $('#btnGo').disabled = false;
+}
+
+function coverHtml(it) {
+  return `<div class="rcover">${icon('note')}${it.cover ? `<img loading="lazy" src="${esc(it.cover)}" onerror="this.remove()">` : ''}</div>`;
+}
+function resultItem(it, i) {
+  const sub = [it.artist, it.album, fmtDur(it.duration)].filter(Boolean).map(esc).join(' · ');
+  return `<li class="ritem" data-i="${i}">
+    ${coverHtml(it)}
+    <div class="rinfo"><div class="rtitle" title="${esc(it.title || '')}">${esc(it.title || '(sin título)')}</div><div class="rsub">${sub}</div></div>
+    ${qualityBadge(it.quality)}
+    <button class="rget" title="Descargar">${icon('down')}</button>
+  </li>`;
+}
+function renderResults(r) {
+  const groups = {};
+  searchResults.forEach((it, i) => { (groups[it.source] = groups[it.source] || []).push(i); });
+  const errs = r.errors || {};
+  let html = '';
+  for (const s of SRC_ORDER) {
+    const idxs = groups[s], err = errs[s];
+    if (!idxs && !err) continue;
+    html += `<div class="rgroup"><div class="rhead"><svg><use href="#${SRC_LOGO[s]}"/></svg>${SRC_NAME[s]}`
+      + (idxs ? ` <span class="rcount">${idxs.length}</span>` : '')
+      + (err ? ` <span class="rerr">${esc(err)}</span>` : '') + '</div>';
+    if (idxs) html += '<ul class="rlist">' + idxs.map(i => resultItem(searchResults[i], i)).join('') + '</ul>';
+    html += '</div>';
+  }
+  $('#results').innerHTML = html || '<div class="empty">Nada por acá</div>';
+}
+
+$('#results').addEventListener('click', async e => {
+  const b = e.target.closest('.rget'); if (!b) return;
+  const it = searchResults[+b.closest('.ritem').dataset.i]; if (!it) return;
+  b.disabled = true;
+  try {
+    const body = it.tool === 'soulseek'
+      ? { tool: 'soulseek', slsk: it.slsk, title: it.title }
+      : { url: it.url, tool: it.tool };
+    await post('api/jobs', body);
+    hint('Descarga en camino');
+    await load();
+  } catch (err) { hint(err.message, true); b.disabled = false; }
+});
 
 $('#jobs').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
@@ -517,12 +655,13 @@ async function tidalStatus() {
 $('#btnSettings').onclick = async () => {
   $('#cfgMsg').textContent = ''; $('#tidalFlow').style.display = 'none';
   try {
-    const [y, b, t, sp, sc, bc] = await Promise.all([api('api/config/yt-dlp'), api('api/config/beatportdl'), api('api/config/tidal'),
-      api('api/config/spotdl'), api('api/config/scdl'), api('api/bandcamp')]);
+    const [y, b, t, sp, sc, bc, sl] = await Promise.all([api('api/config/yt-dlp'), api('api/config/beatportdl'), api('api/config/tidal'),
+      api('api/config/spotdl'), api('api/config/scdl'), api('api/bandcamp'), api('api/soulseek')]);
     $('#cfgY').value = y.content; $('#cfgB').value = b.content; $('#cfgT').value = t.content;
     $('#cfgS').value = sp.content; $('#cfgC').value = sc.content;
     $('#bcFmt').innerHTML = bc.formats.map(f => `<option${f === bc.format ? ' selected' : ''}>${esc(f)}</option>`).join('');
     $('#bcCookies').value = ''; bcState(bc.has_cookies);
+    $('#slskUser').value = sl.username || ''; $('#slskPass').value = ''; slskState(sl);
     await tidalStatus();
   } catch (e) { hint(e.message, true); return; }
   $('#dlg').showModal();
@@ -537,10 +676,26 @@ $('#btnSave').onclick = async () => {
     await put('api/config/scdl', { content: $('#cfgC').value });
     const bc = await put('api/bandcamp', { format: $('#bcFmt').value, cookies: $('#bcCookies').value });
     $('#bcCookies').value = ''; bcState(bc.has_cookies);
+    const su = $('#slskUser').value.trim();
+    if (su && ($('#slskPass').value || slskHasPw)) {
+      const sl = await put('api/soulseek', { username: su, password: $('#slskPass').value });
+      $('#slskPass').value = ''; slskState(sl);
+    }
     $('#cfgMsg').textContent = 'Guardado ✓';
   } catch (e) { $('#cfgMsg').textContent = e.message; }
 };
 function bcState(has) { $('#bcState').textContent = has ? 'cookies guardadas ✓' : 'sin cookies (sólo stream público)'; }
+let slskHasPw = false;
+function slskState(s) {
+  slskHasPw = !!s.has_password;
+  const el = $('#slskState');
+  if (!s.installed) { el.textContent = 'no instalado'; return; }
+  el.textContent = s.has_password ? (s.running ? 'activo ✓' : 'configurado') : 'sin configurar';
+}
+$('#btnSlskClear').onclick = async () => {
+  try { const sl = await put('api/soulseek', { clear: true }); $('#slskUser').value = ''; $('#slskPass').value = ''; slskState(sl); $('#cfgMsg').textContent = 'Cuenta de Soulseek borrada'; }
+  catch (e) { $('#cfgMsg').textContent = e.message; }
+};
 $('#btnBcClear').onclick = async () => {
   try { const r = await put('api/bandcamp', { format: $('#bcFmt').value, clear_cookies: true }); bcState(r.has_cookies); $('#cfgMsg').textContent = 'Cookies de Bandcamp borradas'; }
   catch (e) { $('#cfgMsg').textContent = e.message; }
