@@ -524,7 +524,7 @@ def slsk_attribs(a):
     return br, dur
 
 
-def soulseek_search(query, limit=30):
+def soulseek_search(query, limit=20):
     if not SLSK_BIN:
         raise RuntimeError("soulseek-rs no está instalado")
     user, pw = slsk_creds()
@@ -772,7 +772,7 @@ print(json.dumps([o for o in out if o.get("url")]))
 """
 
 
-def spotify_search(query, limit=18):
+def spotify_search(query, limit=20):
     py = "/opt/spotdl/bin/python"
     if not Path(py).exists():
         raise RuntimeError("spotDL no está instalado")
@@ -788,7 +788,7 @@ def spotify_search(query, limit=18):
 
 
 # ---- YouTube (yt-dlp, ytsearch) ----
-def youtube_search(query, limit=18):
+def youtube_search(query, limit=20):
     cmd = ["yt-dlp", f"ytsearch{limit}:{query}", "--dump-json", "--flat-playlist",
            "--no-warnings", "--ignore-config"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
@@ -827,7 +827,7 @@ def _tidal_quality(q):
     return None
 
 
-def tidal_search(query, limit=18):
+def tidal_search(query, limit=20):
     if not tidal_logged_in():
         raise RuntimeError("No hay sesión de Tidal (Ajustes → Iniciar sesión en Tidal)")
     try:

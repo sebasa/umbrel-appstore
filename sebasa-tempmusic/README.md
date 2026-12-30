@@ -11,7 +11,7 @@ Pegás un link y la app corre la herramienta que corresponde con tu configuraci�
 | *.bandcamp.com | compras vía [bandcampsync](https://github.com/meeb/bandcampsync), lo demás yt-dlp |
 | todo lo demás | yt-dlp |
 
-Cada descarga queda en su carpeta y se **borra sola a las 24 h** (revisión cada 5 min). Se baja archivo por archivo o todo junto en `.zip` (el nombre del zip es automático: álbum, playlist o tema). El botón **Historial** (arriba a la derecha) guarda un registro persistente de todo lo descargado —sobrevive al borrado de 24 h— con un botón para volver a bajar cada cosa. El historial vive en `data/history.jsonl`.
+Cada descarga queda en su carpeta y se **borra sola a las 24 h** (revisión cada 5 min). Se baja archivo por archivo o todo junto en `.zip` (el nombre del zip es automático: álbum, playlist o tema). En **Ajustes → Historial de descargas** hay un registro persistente de todo lo descargado —sobrevive al borrado de 24 h— con un botón para volver a bajar cada cosa. El historial vive en `data/history.jsonl`.
 
 ## Buscador
 

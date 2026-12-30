@@ -66,8 +66,10 @@
   .go:disabled { opacity:.5; transform:none; cursor:default; }
   .go svg { width:22px; height:22px; }
 
-  .chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:16px; }
-  .chip { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); background:transparent; color:var(--mut);
+  .chips { display:flex; flex-wrap:nowrap; gap:8px; margin:16px auto 0; width:max-content; max-width:100%;
+    overflow-x:auto; padding-bottom:4px; scrollbar-width:none; -ms-overflow-style:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:none; white-space:nowrap; display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); background:transparent; color:var(--mut);
     border-radius:99px; padding:5px 13px 5px 9px; font-size:13px; cursor:pointer; transition:.15s; }
   .chip:hover { color:var(--txt); border-color:#3a3a52; }
   .chip.on { color:var(--txt); border-color:var(--cy); box-shadow:0 0 10px #00f0ff44, inset 0 0 10px #00f0ff1a; }
@@ -84,10 +86,21 @@
   body.mode-search .chips { display:none; }
 
   /* ── resultados del buscador ── */
-  #results { margin-top:28px; display:flex; flex-direction:column; gap:18px; }
-  .rgroup { display:flex; flex-direction:column; gap:4px; }
-  .rhead { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--mut); padding:0 4px 2px; }
+  #results { margin-top:28px; display:flex; flex-direction:column; gap:10px; }
+  .rgroup { border:1px solid var(--line); border-radius:14px; background:var(--surf); overflow:hidden; }
+  .rhead { display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--txt); padding:12px 14px; cursor:pointer;
+    list-style:none; user-select:none; }
+  .rhead::-webkit-details-marker { display:none; }
+  .rgroup > .rhead:hover { background:#ffffff06; }
   .rhead svg { width:18px; height:18px; border-radius:4px; }
+  .rhead::after { content:""; margin-left:auto; width:7px; height:7px; border-right:2px solid var(--mut); border-bottom:2px solid var(--mut);
+    transform:rotate(45deg); transition:transform .2s; }
+  .rgroup[open] > .rhead::after { transform:rotate(-135deg); }
+  .rgroup[open] > .rhead { border-bottom:1px solid var(--line); }
+  .rgroup.static .rhead { cursor:default; }
+  .rgroup.static .rhead:hover { background:transparent; }
+  .rgroup.static .rhead::after { display:none; }
+  .rlist { padding:6px; }
   .rcount { background:#ffffff12; border-radius:99px; padding:0 8px; font-size:11.5px; }
   .rerr { color:var(--err); font-size:12px; }
   .rlist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
@@ -250,11 +263,9 @@
   <symbol id="b-yt-dlp" viewBox="0 0 24 24"><rect y="4.5" width="24" height="15" rx="5" fill="#ff0000"/><path d="M10 8.6 16 12l-6 3.4z" fill="#fff"/></symbol>
   <symbol id="b-soulseek" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#1b6ec2"/><path d="M15.5 8.2c-.7-.6-1.8-1-3-1-1.9 0-3.3 1-3.3 2.5 0 1.3 1 1.9 2.7 2.3l1 .24c1 .24 1.4.5 1.4 1 0 .6-.7 1-1.7 1-1 0-1.9-.4-2.5-1l-1.3 1.3c.8.9 2.1 1.5 3.7 1.5 2.1 0 3.6-1 3.6-2.6 0-1.4-1-2-2.8-2.4l-1-.23c-.9-.2-1.3-.45-1.3-.95 0-.55.6-.9 1.5-.9.9 0 1.6.35 2.1.85z" fill="#fff"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.3-4.3"/></symbol>
-  <symbol id="i-hist" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3v5h5M3.05 13a9 9 0 1 0 2.64-6.36L3 8m9-1v5l4 2"/></symbol>
 </svg>
 
 <div class="top">
-  <button class="icon-btn" id="btnHistory" title="Historial de descargas"><svg><use href="#i-hist"/></svg></button>
   <button class="icon-btn" id="btnSettings" title="Ajustes"><svg><use href="#i-gear"/></svg></button>
   <form method="post" action="/logout" style="margin:0"><button class="icon-btn" title="Salir"><svg><use href="#i-out"/></svg></button></form>
 </div>
@@ -377,25 +388,21 @@
       <summary>yt-dlp <span class="tag">yt-dlp.conf · YouTube y demás sitios</span></summary>
       <div class="sec-body"><textarea id="cfgY" spellcheck="false"></textarea></div>
     </details>
+
+    <details class="sec">
+      <summary>Historial de descargas <span class="tag" id="histCount"></span></summary>
+      <div class="sec-body">
+        <p class="note">Todo lo que descargaste queda registrado acá aunque los archivos ya se hayan borrado. Tocá la flecha para volver a bajar algo.</p>
+        <div id="histBody" class="histlist"></div>
+        <div class="row"><span class="grow"></span><button class="btn small" id="btnHistClear">Limpiar historial</button></div>
+      </div>
+    </details>
   </div>
   <div class="dlg-foot">
     <button class="btn small" id="btnUpd">Actualizar descargadores</button>
     <span class="grow" id="cfgMsg"></span>
     <button class="btn" id="btnClose">Cerrar</button>
     <button class="btn primary" id="btnSave">Guardar</button>
-  </div>
-</dialog>
-
-<dialog id="histDlg">
-  <div class="dlg-head">
-    <h2>Historial de descargas</h2>
-    <button class="icon-btn" id="btnHistX" title="Cerrar"><svg><use href="#i-x"/></svg></button>
-  </div>
-  <div class="dlg-body"><div id="histBody" class="histlist"></div></div>
-  <div class="dlg-foot">
-    <button class="btn small" id="btnHistClear">Limpiar historial</button>
-    <span class="grow" id="histMsg"></span>
-    <button class="btn" id="btnHistClose">Cerrar</button>
   </div>
 </dialog>
 
@@ -628,11 +635,15 @@ function renderResults(r) {
   for (const s of SRC_ORDER) {
     const idxs = groups[s], err = errs[s];
     if (!idxs && !err) continue;
-    html += `<div class="rgroup"><div class="rhead"><svg><use href="#${SRC_LOGO[s]}"/></svg>${SRC_NAME[s]}`
+    const label = `<svg><use href="#${SRC_LOGO[s]}"/></svg>${SRC_NAME[s]}`
       + (idxs ? ` <span class="rcount">${idxs.length}</span>` : '')
-      + (err ? ` <span class="rerr">${esc(err)}</span>` : '') + '</div>';
-    if (idxs) html += '<ul class="rlist">' + idxs.map(i => resultItem(searchResults[i], i)).join('') + '</ul>';
-    html += '</div>';
+      + (err ? ` <span class="rerr">${esc(err)}</span>` : '');
+    if (idxs) {
+      html += `<details class="rgroup"><summary class="rhead">${label}</summary>`
+        + `<ul class="rlist">${idxs.map(i => resultItem(searchResults[i], i)).join('')}</ul></details>`;
+    } else {
+      html += `<div class="rgroup static"><div class="rhead">${label}</div></div>`;
+    }
   }
   $('#results').innerHTML = html || '<div class="empty">Nada por acá</div>';
 }
@@ -687,6 +698,7 @@ $('#btnSettings').onclick = async () => {
     await tidalStatus();
   } catch (e) { hint(e.message, true); return; }
   $('#dlg').showModal();
+  loadHistory();
 };
 $('#btnClose').onclick = $('#btnX').onclick = () => $('#dlg').close();
 $('#btnSave').onclick = async () => {
@@ -752,18 +764,17 @@ $('#btnTLogout').onclick = async () => {
   catch (e) { $('#cfgMsg').textContent = e.message; }
 };
 
-// ---- historial ----
+// ---- historial (sección dentro de Ajustes) ----
 let histItems = [];
 const histDate = ts => new Date(ts * 1000).toLocaleString();
-async function openHistory() {
-  $('#histMsg').textContent = '';
+async function loadHistory() {
   $('#histBody').innerHTML = '<div class="rspin">Cargando…</div>';
-  $('#histDlg').showModal();
   try { const r = await api('api/history'); renderHistory(r.history || []); }
   catch (e) { $('#histBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 function renderHistory(items) {
   histItems = items;
+  $('#histCount').textContent = items.length ? `${items.length} descarga${items.length === 1 ? '' : 's'}` : '';
   if (!items.length) { $('#histBody').innerHTML = '<div class="empty">Todavía no bajaste nada</div>'; return; }
   $('#histBody').innerHTML = items.map((it, i) => {
     const sub = [toolName(it.tool), histDate(it.ts), it.count > 1 ? `${it.count} temas` : null, fmtSize(it.size || 0)]
@@ -776,8 +787,6 @@ function renderHistory(items) {
     </div>`;
   }).join('');
 }
-$('#btnHistory').onclick = openHistory;
-$('#btnHistClose').onclick = $('#btnHistX').onclick = () => $('#histDlg').close();
 $('#histBody').addEventListener('click', async e => {
   const b = e.target.closest('.rget'); if (!b) return;
   const it = histItems[+b.closest('.hitem').dataset.i]; if (!it) return;
@@ -785,14 +794,15 @@ $('#histBody').addEventListener('click', async e => {
   try {
     const body = it.tool === 'soulseek' ? { tool: 'soulseek', slsk: it.slsk, title: it.title } : { url: it.url, tool: it.tool };
     await post('api/jobs', body);
-    $('#histMsg').textContent = 'Descarga en camino';
+    $('#dlg').close();
+    hint('Descarga en camino');
     await load();
-  } catch (err) { $('#histMsg').textContent = err.message; b.disabled = false; }
+  } catch (err) { $('#cfgMsg').textContent = err.message; b.disabled = false; }
 });
 $('#btnHistClear').onclick = async () => {
   if (!confirm('¿Borrar todo el historial de descargas?')) return;
-  try { await api('api/history', { method: 'DELETE' }); renderHistory([]); $('#histMsg').textContent = 'Historial borrado'; }
-  catch (e) { $('#histMsg').textContent = e.message; }
+  try { await api('api/history', { method: 'DELETE' }); renderHistory([]); $('#cfgMsg').textContent = 'Historial borrado'; }
+  catch (e) { $('#cfgMsg').textContent = e.message; }
 };
 
 load();
