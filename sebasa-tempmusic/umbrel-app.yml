@@ -16,9 +16,10 @@ description: >-
 
   La app tiene su propio login, por eso Umbrel no pide el suyo: se puede exponer con un túnel de Cloudflare sin que choque con el login de Umbrel.
 releaseNotes: >-
-  Cada descarga muestra ahora la calidad del audio (FLAC 16/44.1, MP3 320k,
-  Opus…, con marca ★ para hi-res), el logo del sitio de origen en la tarjeta y
-  en los botones de herramienta, y se agregó favicon.
+  Los nombres de archivo ya no llevan el número de pista adelante: empiezan por
+  el artista. El ZIP se transmite directo (ya no se arma primero en disco), así
+  la descarga empieza al instante. Y Beatport ya no marca error cuando en
+  realidad la descarga salió bien (era el prompt interactivo cerrando con EOF).
 developer: Sebasa
 website: https://github.com/sebasa/umbrel-appstore
 dependencies: []

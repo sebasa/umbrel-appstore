@@ -11,18 +11,16 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import yaml
-from flask import (Flask, abort, after_this_request, jsonify, redirect, request, send_file,
-                   send_from_directory, session)
+from flask import (Flask, abort, jsonify, redirect, request, send_from_directory, session)
 
 try:
     from mutagen import File as MutagenFile
@@ -110,6 +108,12 @@ show_progress: false
 """
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+# Número de pista al principio del nombre: "01. ", "01 - ", "1) ", "02_"…
+# Exige un separador después de los dígitos para no tocar artistas como "4 Non Blondes".
+NUM_PREFIX = re.compile(r"^\s*\d{1,3}\s*[-._)]\s*")
+# beatportdl entra en modo interactivo tras bajar y, con stdin cerrado, corta con EOF.
+# Ese ruido no es un error real: se filtra del log y no cuenta como fallo.
+BP_NOISE = re.compile(r"Enter url or search query|Error reading input string")
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
@@ -319,7 +323,7 @@ def run_spotdl(url, p):
     return stream(cmd, p, cwd=str(p), env=TOOL_ENV)
 
 
-def stream(cmd, p, cwd=None, env=None):
+def stream(cmd, p, cwd=None, env=None, mute=None):
     proc = subprocess.Popen(
         cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1,
@@ -329,11 +333,26 @@ def stream(cmd, p, cwd=None, env=None):
     try:
         for line in proc.stdout:
             line = ANSI.sub("", line).replace("\r", "\n").strip()
-            if line:
+            if line and not (mute and mute.search(line)):
                 log(p, line)
         return proc.wait()
     finally:
         timer.cancel()
+
+
+def strip_track_numbers(p):
+    """Saca el número de pista del principio del nombre de cada archivo
+    (ej. '01. Artista - Tema.flac' → 'Artista - Tema.flac'), así el nombre
+    empieza por el artista. No toca un archivo si el destino ya existe."""
+    for f in p.rglob("*"):
+        if not f.is_file() or f.name in HIDDEN:
+            continue
+        new = NUM_PREFIX.sub("", f.name)
+        if new and new != f.name and not f.with_name(new).exists():
+            try:
+                f.rename(f.with_name(new))
+            except OSError:
+                pass
 
 
 def prepare_bp_config():
@@ -393,14 +412,20 @@ def run_job(job_id):
                 shutil.rmtree(INCOMING, ignore_errors=True)
                 INCOMING.mkdir(parents=True, exist_ok=True)
                 log(p, "$ beatportdl " + url)
-                code = stream([str(BP_BIN), url], p, cwd=str(CONFIG))
+                code = stream([str(BP_BIN), url], p, cwd=str(CONFIG), mute=BP_NOISE)
                 for item in INCOMING.iterdir():
                     shutil.move(str(item), str(p / item.name))
+        strip_track_numbers(p)
         files = list_files(p)
-        if code != 0:
+        # beatportdl siempre sale con error por el prompt interactivo (EOF); si bajó
+        # archivos, el trabajo salió bien igual, así que para esa herramienta nos
+        # fijamos en los archivos, no en el código de salida.
+        ok = code == 0 or tool == "beatportdl"
+        if not files:
+            meta["status"], meta["error"] = "error", (
+                "Terminó sin generar archivos" if code == 0 else f"No se pudo descargar (código {code})")
+        elif not ok:
             meta["status"], meta["error"] = "error", f"Código de salida {code}"
-        elif not files:
-            meta["status"], meta["error"] = "error", "Terminó sin generar archivos"
         else:
             meta["status"] = "done"
     except Exception as e:  # noqa: BLE001
@@ -609,24 +634,58 @@ def get_file(job_id, rel):
     return send_from_directory(p, rel, as_attachment=True)
 
 
+class _Sink:
+    """Destino no-posicionable para ZipFile: junta lo escrito para ir transmitiéndolo."""
+    def __init__(self):
+        self.chunks = []
+
+    def write(self, b):
+        self.chunks.append(bytes(b))
+        return len(b)
+
+    def flush(self):
+        pass
+
+
 @app.get("/api/jobs/<job_id>/zip")
 def get_zip(job_id):
     p = job_dir(job_id)
     files = list_files(p)
     if not files:
         abort(404)
-    tmp = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
-    tmp.close()
-    with zipfile.ZipFile(tmp.name, "w", zipfile.ZIP_STORED) as z:
+    name = zip_name(files, job_id)
+
+    def generate():
+        # Sin seek/tell, ZipFile usa descriptores de datos y se puede ir
+        # transmitiendo a medida que se arma (sin archivo temporal en disco).
+        sink = _Sink()
+        zf = zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED, allowZip64=True)
         for f in files:
-            z.write(p / f["path"], f["path"])
+            full = p / f["path"]
+            try:
+                src = open(full, "rb")
+            except OSError:
+                continue
+            with src, zf.open(f["path"], "w") as dest:
+                while True:
+                    buf = src.read(262144)
+                    if not buf:
+                        break
+                    dest.write(buf)
+                    if sink.chunks:
+                        yield b"".join(sink.chunks); sink.chunks.clear()
+            if sink.chunks:
+                yield b"".join(sink.chunks); sink.chunks.clear()
+        zf.close()
+        if sink.chunks:
+            yield b"".join(sink.chunks); sink.chunks.clear()
 
-    @after_this_request
-    def _rm(resp):
-        resp.call_on_close(lambda: os.path.exists(tmp.name) and os.unlink(tmp.name))
-        return resp
-
-    return send_file(tmp.name, as_attachment=True, download_name=zip_name(files, job_id))
+    headers = {
+        "Content-Type": "application/zip",
+        "Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}",
+        "Cache-Control": "no-store",
+    }
+    return app.response_class(generate(), headers=headers)
 
 
 def zip_name(files, job_id):
